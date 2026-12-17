@@ -174,7 +174,7 @@ describe('signed-in state changes', () => {
     const { cookies: jar, csrfToken } = await freshCsrf(app, cookies, '/portal/messages');
     const before = await threadCount();
     const res = await postThread(jar, { _csrf: csrfToken });
-    expect(res.status).toBe(302);
+    expect(res.status).toBe(303);
     expect(await threadCount()).toBe(before + 1);
   }, 15_000);
 });

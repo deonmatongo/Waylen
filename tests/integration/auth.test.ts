@@ -541,9 +541,12 @@ describe('change password while logged in', () => {
   }
 
   it('rejects the wrong current password', async () => {
-    const { cookies } = await loginAsNewStudent('change-wrong-current');
-    const settingsPage = await request(app).get('/portal/settings').set('Cookie', cookies);
+    const { cookies: loggedIn } = await loginAsNewStudent('change-wrong-current');
+    const settingsPage = await request(app).get('/portal/settings').set('Cookie', loggedIn);
     const token = extractCsrfToken(settingsPage.text);
+    // The first page after login re-issues the CSRF cookie for the new
+    // session; a browser keeps it, so the test must too.
+    const cookies = mergeCookies(loggedIn, settingsPage);
 
     const res = await request(app)
       .post('/portal/settings/password')
@@ -560,7 +563,7 @@ describe('change password while logged in', () => {
   });
 
   it('changes the password and invalidates other sessions', async () => {
-    const { email, cookies: deviceA } = await loginAsNewStudent('change-ok');
+    const { email, cookies: deviceALogin } = await loginAsNewStudent('change-ok');
 
     // A second "device" logs in with the same (still current) password.
     const loginFormB = await primeCsrf('/login');
@@ -571,8 +574,9 @@ describe('change password while logged in', () => {
       .send({ email, password: STRONG_PASSWORD, _csrf: loginFormB.csrfToken });
     const deviceB = mergeCookies(loginFormB.cookies, loginResB);
 
-    const settingsPage = await request(app).get('/portal/settings').set('Cookie', deviceA);
+    const settingsPage = await request(app).get('/portal/settings').set('Cookie', deviceALogin);
     const token = extractCsrfToken(settingsPage.text);
+    const deviceA = mergeCookies(deviceALogin, settingsPage);
 
     const changeRes = await request(app)
       .post('/portal/settings/password')
@@ -626,10 +630,11 @@ describe('logout', () => {
     const beforeLogout = await request(app).get('/portal').set('Cookie', loggedIn);
     expect(beforeLogout.status).toBe(200);
     const token = extractCsrfToken(beforeLogout.text);
+    const withCsrf = mergeCookies(loggedIn, beforeLogout);
 
     const logoutRes = await request(app)
       .post('/logout')
-      .set('Cookie', loggedIn)
+      .set('Cookie', withCsrf)
       .type('form')
       .send({ _csrf: token });
 
@@ -686,7 +691,7 @@ describe('logout', () => {
       .set('Cookie', loginFormA.cookies)
       .type('form')
       .send({ email, password: STRONG_PASSWORD, _csrf: loginFormA.csrfToken });
-    const deviceA = mergeCookies(loginFormA.cookies, loginResA);
+    const deviceALogin = mergeCookies(loginFormA.cookies, loginResA);
 
     const loginFormB = await primeCsrf('/login');
     const loginResB = await request(app)
@@ -696,8 +701,9 @@ describe('logout', () => {
       .send({ email, password: STRONG_PASSWORD, _csrf: loginFormB.csrfToken });
     const deviceB = mergeCookies(loginFormB.cookies, loginResB);
 
-    const settingsPage = await request(app).get('/portal').set('Cookie', deviceA);
+    const settingsPage = await request(app).get('/portal').set('Cookie', deviceALogin);
     const token = extractCsrfToken(settingsPage.text);
+    const deviceA = mergeCookies(deviceALogin, settingsPage);
 
     const logoutRes = await request(app)
       .post('/logout')

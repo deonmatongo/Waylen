@@ -418,7 +418,7 @@ describe('positive controls: B can write to their own records through the same t
       .set('Cookie', cookies)
       .type('form')
       .send({ body: `owner reply ${RUN_ID}`, _csrf: csrfToken });
-    expect(res.status).toBe(302);
+    expect(res.status).toBe(303);
     expect(res.headers.location).toBe(`/portal/messages/${ids.thread}`);
     expect(await prisma.message.count({ where: { threadId: ids.thread } })).toBe(before + 1);
   });
@@ -430,7 +430,7 @@ describe('positive controls: B can write to their own records through the same t
       .post(`/portal/documents/${ids.ownDocument}/replace?_csrf=${encodeURIComponent(csrfToken)}`)
       .set('Cookie', cookies)
       .attach('document', Buffer.from('%PDF-1.4\n%%EOF\n'), { filename: 'own.pdf', contentType: 'application/pdf' });
-    expect(res.status).toBe(302);
+    expect(res.status).toBe(303);
     expect(res.headers.location).toBe('/portal/documents');
     expect(await prisma.document.findUnique({ where: { id: ids.ownDocument } })).toBeNull();
     expect(

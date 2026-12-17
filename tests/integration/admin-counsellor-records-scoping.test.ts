@@ -172,7 +172,7 @@ describe('the assigned counsellor (positive control)', () => {
       .set('Cookie', cookies)
       .type('form')
       .send({ body: `note ${RUN_ID}`, _csrf: csrfToken });
-    expect(res.status).toBe(302);
+    expect(res.status).toBe(303);
     expect(res.headers.location).toBe(`/admin/students/${studentProfileId}`);
     expect(await prisma.message.count({ where: { senderId: counsellorAId } })).toBe(before + 1);
   }, 30_000);

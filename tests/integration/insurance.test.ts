@@ -109,7 +109,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  // Cascades the student's referrals and insurance policies.
+  // Invoices (and their payments) restrict deleting the student, so remove
+  // the premium invoice first; deleting the user then cascades the profile's
+  // referrals and insurance policies.
+  const invoiceWhere = { studentProfile: { user: { email: EMAIL } } };
+  await prisma.payment.deleteMany({ where: { invoice: invoiceWhere } });
+  await prisma.invoice.deleteMany({ where: invoiceWhere });
   await prisma.user.deleteMany({ where: { email: EMAIL } });
   await prisma.partner.deleteMany({ where: { slug: PARTNER_SLUG } });
   await prisma.$disconnect();
@@ -155,6 +160,9 @@ describe('insurance purchase (end-to-end)', () => {
       .set('Cookie', authCookies)
       .query({ coverageType: 'COMBINED', coverageStartsAt: '2026-12-01', coverageEndsAt: '2026-12-15' });
     const csrfToken = extractCsrfToken(quoteRes.text);
+    // The first page after login re-issues the CSRF cookie for the new
+    // session; a browser keeps it, so the test must too.
+    authCookies = mergeCookies(authCookies, quoteRes);
 
     const purchaseRes = await request(app)
       .post('/portal/insurance/purchase')

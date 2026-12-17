@@ -199,7 +199,7 @@ describe('enquiries are scoped to the counsellor', () => {
       .set('Cookie', c2)
       .type('form')
       .send({ assignedToId: studentAId, _csrf: csrfToken });
-    expect(assign.status).toBe(303);
+    expect(assign.status).toBe(422);
 
     const unchanged = await prisma.enquiry.findUniqueOrThrow({ where: { id: ownEnquiryId } });
     expect(unchanged.assignedToId).toBeNull();
