@@ -283,7 +283,8 @@ export const PORTAL_NAV = [
   },
   { label: 'Invoices & Payments', href: '/portal/invoices', icon: 'credit-card', feature: 'payments' },
   { label: 'Resources', href: '/portal/resources', icon: 'book-open', match: ['/portal/webinars'] },
-  { label: 'Help & Support', href: '/portal/support', icon: 'message-circle' },
+  // life-buoy, not message-circle: that icon already means Messages in the topbar.
+  { label: 'Help & Support', href: '/portal/support', icon: 'life-buoy' },
 ] as const;
 
 /** PRD §5.4 — back-office navigation. */

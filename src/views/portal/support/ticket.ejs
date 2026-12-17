@@ -8,7 +8,7 @@
   <p class="panel__note"><code><%= ticket.reference %></code> · <%= categoryLabels[ticket.category] %></p>
   <h2 class="panel__title">
     <%= ticket.subject %>
-    <span class="badge badge--<%= ticket.status === 'RESOLVED' ? 'positive' : ticket.status === 'AWAITING_STUDENT' ? 'warning' : ticket.status === 'IN_PROGRESS' ? 'info' : 'negative' %>">
+    <span class="badge badge--<%= ticket.status === 'RESOLVED' ? 'positive' : ticket.status === 'AWAITING_STUDENT' ? 'warning' : ticket.status === 'IN_PROGRESS' ? 'info' : 'neutral' %>">
       <%= statusLabels[ticket.status] %>
     </span>
   </h2>

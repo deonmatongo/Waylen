@@ -2756,6 +2756,7 @@ hr.rule {
 .icon--graduation-cap{ -webkit-mask-image: url('/img/icons/graduation-cap.svg'); mask-image: url('/img/icons/graduation-cap.svg'); }
 .icon--trending-up   { -webkit-mask-image: url('/img/icons/trending-up.svg');    mask-image: url('/img/icons/trending-up.svg'); }
 .icon--home          { -webkit-mask-image: url('/img/icons/home.svg');           mask-image: url('/img/icons/home.svg'); }
+.icon--life-buoy     { -webkit-mask-image: url('/img/icons/life-buoy.svg');     mask-image: url('/img/icons/life-buoy.svg'); }
 
 /* ── Stat card icon ──────────────────────────────────────────────────────── */
 .stat--card .stat__icon {
