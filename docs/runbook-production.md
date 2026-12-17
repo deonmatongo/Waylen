@@ -100,7 +100,7 @@ What production only **warns** about (the app boots, so check by hand):
 | `DATABASE_URL` lacks `pgbouncer=true` or `connection_limit=1` (Vercel only) | `serverlessDatabaseUrlProblems` in `src/config/database.ts` | Connection exhaustion under load. |
 | `MAX_UPLOAD_SIZE_MB` > 4 on Vercel | `resolveMaxUploadMb` in `src/config/env.ts` | Clamped to 4 with a warning. |
 
-The full pre-deploy checklist is section 0 below.
+The full pre-deploy checklist is section 0 above.
 
 ### Preview environments
 
