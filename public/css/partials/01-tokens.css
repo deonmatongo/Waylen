@@ -121,6 +121,7 @@
   --neutral-200: #e4e4e7;
   --neutral-300: #d4d4d8;
   --neutral-550: #6b6b6f;
+  --neutral-700: #52525b; /* 7:1 on --neutral-100 — small badge text */
   --neutral-900: #171717;
 
   /* Portal mockup illustration on the home page (decorative only) */
