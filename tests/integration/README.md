@@ -8,8 +8,22 @@ cannot: route wiring, middleware order, RBAC and session behaviour.
 
 ```bash
 createdb waylen_test
-TEST_DATABASE_URL=postgresql://localhost:5432/waylen_test npx prisma migrate deploy
+TEST_DATABASE_URL=postgresql://localhost:5432/waylen_test npm run db:migrate:test
 ```
+
+> **Warning:** do NOT run `TEST_DATABASE_URL=... npx prisma migrate deploy`.
+> Prisma ignores `TEST_DATABASE_URL`; it reads `DATABASE_URL` / `DIRECT_URL`
+> and falls back to `.env`, so that command migrates whatever `.env` points
+> at — possibly production. `npm run db:migrate:test`
+> (`scripts/migrate-test-db.mjs`) refuses any host that is not local or any
+> database without "test" in its name, then sets both variables for Prisma.
+> If you must call Prisma directly, set both inline:
+>
+> ```bash
+> DATABASE_URL=postgresql://localhost:5432/waylen_test \
+> DIRECT_URL=postgresql://localhost:5432/waylen_test \
+>   npx prisma migrate deploy
+> ```
 
 Then set `TEST_DATABASE_URL` in `.env`. `tests/setup.ts` redirects
 `DATABASE_URL` to it, and ignores any non-local `DATABASE_URL` from `.env`, so a
