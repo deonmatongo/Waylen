@@ -1282,8 +1282,8 @@ export const billingService = {
     // If the process dies here, Stripe's charge.refunded webhook
     // (applyGatewayRefund) recomputes the invoice from the claimed
     // refundedMinor. Paystack/Flutterwave refunds have no webhook handler:
-    // they heal only once reconcileInvoiceBalances is scheduled (not yet
-    // wired into a cron).
+    // they heal through reconcileInvoiceBalances, run daily by the
+    // overdue-invoices cron (src/jobs/billing.job.ts).
     const invoice = await prisma.$transaction((tx) => recomputeInvoiceBalance(tx, payment.invoice.id));
 
     await auditService.record({
@@ -1656,8 +1656,8 @@ export const billingService = {
    * refunded/charged-back payment touched in the last `sinceDays` days, so
    * an in-app refund interrupted after the gateway call (refundedMinor
    * claimed, invoice never updated) is corrected. This is the ONLY repair
-   * path for Paystack/Flutterwave refunds (no refund webhook) — and it is
-   * NOT scheduled yet: it must be wired into the billing cron.
+   * path for Paystack/Flutterwave refunds (no refund webhook). Run daily by
+   * the overdue-invoices cron (src/jobs/billing.job.ts).
    *
    * Safe to call repeatedly: derived only from Payment rows, writes only
    * invoices that have drifted. Bounded by `limit` (max 1000) and

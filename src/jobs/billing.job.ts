@@ -10,6 +10,9 @@ import { JOB_START_BUDGET_MS, runSweep, type BatchResult } from './batch.js';
 const REMINDER_INTERVAL_DAYS = 3;
 /** Gateway checkouts older than this are treated as abandoned. */
 const STALE_CHECKOUT_HOURS = 48;
+/** Refund-reconcile sweep: look back this far, at most this many invoices a run. */
+const RECONCILE_SINCE_DAYS = 7;
+const RECONCILE_LIMIT = 100;
 
 export interface OverdueRunOptions {
   batchSize?: number;
@@ -60,6 +63,18 @@ export async function flagOverdueInvoices(
       if (expired > 0) logger.info({ count: expired }, 'Abandoned gateway checkouts expired');
     } catch (err) {
       logger.error({ err }, 'Failed to expire abandoned gateway checkouts');
+    }
+    // Heal invoices whose refund was claimed on a payment but never applied
+    // to the invoice (the process died mid-refund). Stripe also heals through
+    // its charge.refunded webhook; Paystack/Flutterwave rely on this sweep.
+    try {
+      const healed = await billingService.reconcileInvoiceBalances({
+        sinceDays: RECONCILE_SINCE_DAYS,
+        limit: RECONCILE_LIMIT,
+      });
+      if (healed > 0) logger.warn({ count: healed }, 'Invoice balances reconciled after interrupted refunds');
+    } catch (err) {
+      logger.error({ err }, 'Failed to reconcile invoice balances');
     }
   }
   return result;

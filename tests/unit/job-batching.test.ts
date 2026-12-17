@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   listReminderCandidates: vi.fn(),
   recordReminderSent: vi.fn(),
   expireStalePendingPayments: vi.fn(),
+  reconcileInvoiceBalances: vi.fn(),
 }));
 
 vi.mock('../../src/config/database.js', () => ({
@@ -34,6 +35,7 @@ vi.mock('../../src/services/billing.service.js', () => ({
     listReminderCandidates: mocks.listReminderCandidates,
     recordReminderSent: mocks.recordReminderSent,
     expireStalePendingPayments: mocks.expireStalePendingPayments,
+    reconcileInvoiceBalances: mocks.reconcileInvoiceBalances,
   },
 }));
 vi.mock('../../src/config/env.js', async (importOriginal) => {
@@ -88,6 +90,7 @@ beforeEach(() => {
   mocks.send.mockResolvedValue(undefined);
   mocks.markOverdue.mockResolvedValue(0);
   mocks.expireStalePendingPayments.mockResolvedValue(0);
+  mocks.reconcileInvoiceBalances.mockResolvedValue(0);
 });
 
 describe('limits', () => {
@@ -232,6 +235,15 @@ describe('flagOverdueInvoices', () => {
     expect(mocks.recordReminderSent).toHaveBeenCalledTimes(3);
     expect(result).toMatchObject({ succeeded: 3, timedOut: false });
     expect(mocks.expireStalePendingPayments).toHaveBeenCalled();
+    expect(mocks.reconcileInvoiceBalances).toHaveBeenCalledWith({ sinceDays: 7, limit: 100 });
+  });
+
+  it('keeps going when the reconcile sweep fails', async () => {
+    mocks.listReminderCandidates.mockResolvedValue([]);
+    mocks.reconcileInvoiceBalances.mockRejectedValue(new Error('db down'));
+
+    await expect(flagOverdueInvoices()).resolves.toMatchObject({ timedOut: false });
+    expect(mocks.reconcileInvoiceBalances).toHaveBeenCalled();
   });
 
   it('stops at the budget and skips housekeeping so the run ends in time', async () => {
@@ -247,6 +259,7 @@ describe('flagOverdueInvoices', () => {
     expect(mocks.recordReminderSent).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({ deferred: 1, timedOut: true });
     expect(mocks.expireStalePendingPayments).not.toHaveBeenCalled();
+    expect(mocks.reconcileInvoiceBalances).not.toHaveBeenCalled();
   });
 });
 
