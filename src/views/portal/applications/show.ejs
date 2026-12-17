@@ -28,7 +28,7 @@
         <div><dt>Intake</dt><dd><%= application.intakePeriod %></dd></div>
       <% } %>
       <div><dt>Current stage</dt><dd><%= stageLabels[application.stage] %></dd></div>
-      <div><dt>Outcome</dt><dd><%= format.humaniseEnum(application.outcome) %></dd></div>
+      <div><dt>Outcome</dt><dd><%- include('../../partials/outcome-badge', { outcome: application.outcome }) %></dd></div>
       <% if (application.submittedAt) { %>
         <div><dt>Submitted</dt><dd><%= format.formatDate(application.submittedAt) %></dd></div>
       <% } %>
