@@ -41,47 +41,49 @@
   <% if (!documents.length) { %>
     <p class="panel__note">You have not uploaded anything yet.</p>
   <% } else { %>
-    <table class="table">
-      <thead>
-        <tr>
-          <th scope="col">Type</th>
-          <th scope="col">File</th>
-          <th scope="col">Status</th>
-          <th scope="col">Uploaded</th>
-          <th scope="col"><span class="visually-hidden">Actions</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        <% documents.forEach(function (document) { %>
+    <div class="table-scroll" role="region" aria-label="Your documents" tabindex="0">
+      <table class="table">
+        <thead>
           <tr>
-            <td><%= format.humaniseEnum(document.type) %></td>
-            <td>
-              <%= document.originalFilename %>
-              <small class="table__hint"><%= format.formatFileSize(document.sizeBytes) %></small>
-            </td>
-            <td>
-              <span class="badge badge--<%= document.status === 'APPROVED' ? 'positive' : document.status === 'NEEDS_CORRECTION' ? 'negative' : 'neutral' %>">
-                <%= statusLabels[document.status] %>
-              </span>
-              <% if (document.status === 'NEEDS_CORRECTION' && document.reviewNotes) { %>
-                <p class="table__note"><%= document.reviewNotes %></p>
-              <% } %>
-            </td>
-            <td><%= format.formatDate(document.createdAt) %></td>
-            <td class="table__actions">
-              <a class="link-button" href="/portal/documents/<%= document.id %>/download">Download</a>
-
-              <% if (document.status !== 'APPROVED') { %>
-                <form method="post" action="/portal/documents/<%= document.id %>/delete" class="inline-form">
-                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                  <button class="link-button link-button--danger" type="submit">Remove</button>
-                </form>
-              <% } %>
-            </td>
+            <th scope="col">Type</th>
+            <th scope="col">File</th>
+            <th scope="col">Status</th>
+            <th scope="col">Uploaded</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
           </tr>
-        <% }) %>
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          <% documents.forEach(function (document) { %>
+            <tr>
+              <td><%= format.humaniseEnum(document.type) %></td>
+              <td>
+                <%= document.originalFilename %>
+                <small class="table__hint"><%= format.formatFileSize(document.sizeBytes) %></small>
+              </td>
+              <td>
+                <span class="badge badge--<%= document.status === 'APPROVED' ? 'positive' : document.status === 'NEEDS_CORRECTION' ? 'negative' : 'neutral' %>">
+                  <%= statusLabels[document.status] %>
+                </span>
+                <% if (document.status === 'NEEDS_CORRECTION' && document.reviewNotes) { %>
+                  <p class="table__note"><%= document.reviewNotes %></p>
+                <% } %>
+              </td>
+              <td><%= format.formatDate(document.createdAt) %></td>
+              <td class="table__actions">
+                <a class="link-button" href="/portal/documents/<%= document.id %>/download">Download</a>
+
+                <% if (document.status !== 'APPROVED') { %>
+                  <form method="post" action="/portal/documents/<%= document.id %>/delete" class="inline-form">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button class="link-button link-button--danger" type="submit">Remove</button>
+                  </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   <% } %>
 </section>
 

@@ -26,30 +26,32 @@
     <div><dt>Due</dt><dd><%= format.formatDate(invoice.dueAt) %></dd></div>
   </dl>
 
-  <table class="table">
-    <thead>
-      <tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Total</th></tr>
-    </thead>
-    <tbody>
-      <% invoice.lineItems.forEach(function (item) { %>
-        <tr>
-          <td><%= item.description %></td>
-          <td><%= item.quantity %></td>
-          <td><%= format.formatMoney(item.unitPriceMinor, invoice.currency) %></td>
-          <td><%= format.formatMoney(item.totalMinor, invoice.currency) %></td>
-        </tr>
-      <% }) %>
-    </tbody>
-    <tfoot>
-      <tr><th scope="row" colspan="3">Subtotal</th><td><%= format.formatMoney(invoice.subtotalMinor, invoice.currency) %></td></tr>
-      <% if (invoice.taxMinor > 0) { %>
-        <tr><th scope="row" colspan="3">Tax</th><td><%= format.formatMoney(invoice.taxMinor, invoice.currency) %></td></tr>
-      <% } %>
-      <tr><th scope="row" colspan="3">Total</th><td><strong><%= format.formatMoney(invoice.totalMinor, invoice.currency) %></strong></td></tr>
-      <tr><th scope="row" colspan="3">Paid</th><td><%= format.formatMoney(invoice.paidMinor, invoice.currency) %></td></tr>
-      <tr><th scope="row" colspan="3">Outstanding</th><td><strong><%= format.formatMoney(invoice.totalMinor - invoice.paidMinor, invoice.currency) %></strong></td></tr>
-    </tfoot>
-  </table>
+  <div class="table-scroll" role="region" aria-label="Invoice line items" tabindex="0">
+    <table class="table">
+      <thead>
+        <tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Total</th></tr>
+      </thead>
+      <tbody>
+        <% invoice.lineItems.forEach(function (item) { %>
+          <tr>
+            <td class="table__wrap"><%= item.description %></td>
+            <td><%= item.quantity %></td>
+            <td><%= format.formatMoney(item.unitPriceMinor, invoice.currency) %></td>
+            <td><%= format.formatMoney(item.totalMinor, invoice.currency) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+      <tfoot>
+        <tr><th scope="row" colspan="3">Subtotal</th><td><%= format.formatMoney(invoice.subtotalMinor, invoice.currency) %></td></tr>
+        <% if (invoice.taxMinor > 0) { %>
+          <tr><th scope="row" colspan="3">Tax</th><td><%= format.formatMoney(invoice.taxMinor, invoice.currency) %></td></tr>
+        <% } %>
+        <tr><th scope="row" colspan="3">Total</th><td><strong><%= format.formatMoney(invoice.totalMinor, invoice.currency) %></strong></td></tr>
+        <tr><th scope="row" colspan="3">Paid</th><td><%= format.formatMoney(invoice.paidMinor, invoice.currency) %></td></tr>
+        <tr><th scope="row" colspan="3">Outstanding</th><td><strong><%= format.formatMoney(invoice.totalMinor - invoice.paidMinor, invoice.currency) %></strong></td></tr>
+      </tfoot>
+    </table>
+  </div>
 </section>
 
 <% if (['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)) { %>
@@ -115,35 +117,37 @@
 <% if (invoice.payments.length) { %>
   <section class="panel">
     <h2 class="panel__title">Payment history</h2>
-    <table class="table">
-      <thead>
-        <tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Receipt</span></th></tr>
-      </thead>
-      <tbody>
-        <% invoice.payments.forEach(function (payment) { %>
-          <tr>
-            <td><%= format.formatDate(payment.paidAt || payment.createdAt) %></td>
-            <td><%= format.humaniseEnum(payment.method) %></td>
-            <td>
-              <%= format.formatMoney(payment.amountMinor, payment.currency) %>
-              <% if (payment.refundedMinor > 0) { %>
-                <br><small>Refunded <%= format.formatMoney(payment.refundedMinor, payment.currency) %></small>
-              <% } %>
-            </td>
-            <td>
-              <span class="badge badge--<%= payment.status === 'SUCCEEDED' ? 'positive' : payment.status === 'FAILED' ? 'negative' : 'neutral' %>">
-                <%= format.humaniseEnum(payment.status) %>
-              </span>
-            </td>
-            <td>
-              <% if (payment.status === 'SUCCEEDED') { %>
-                <a class="link-button" href="/portal/invoices/<%= invoice.id %>/payments/<%= payment.id %>/receipt" target="_blank" rel="noopener">Receipt</a>
-              <% } %>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Payment history" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Receipt</span></th></tr>
+        </thead>
+        <tbody>
+          <% invoice.payments.forEach(function (payment) { %>
+            <tr>
+              <td><%= format.formatDate(payment.paidAt || payment.createdAt) %></td>
+              <td><%= format.humaniseEnum(payment.method) %></td>
+              <td>
+                <%= format.formatMoney(payment.amountMinor, payment.currency) %>
+                <% if (payment.refundedMinor > 0) { %>
+                  <br><small>Refunded <%= format.formatMoney(payment.refundedMinor, payment.currency) %></small>
+                <% } %>
+              </td>
+              <td>
+                <span class="badge badge--<%= payment.status === 'SUCCEEDED' ? 'positive' : payment.status === 'FAILED' ? 'negative' : 'neutral' %>">
+                  <%= format.humaniseEnum(payment.status) %>
+                </span>
+              </td>
+              <td>
+                <% if (payment.status === 'SUCCEEDED') { %>
+                  <a class="link-button" href="/portal/invoices/<%= invoice.id %>/payments/<%= payment.id %>/receipt" target="_blank" rel="noopener">Receipt</a>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   </section>
 <% } %>
 

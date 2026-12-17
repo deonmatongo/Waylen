@@ -6081,10 +6081,47 @@ html[data-motion-ready] .reveal.is-visible {
   }
 }
 
-/* Generic horizontal-scroll wrapper for tables not using .table--stacked. */
+/* Generic horizontal-scroll wrapper for tables not using .table--stacked.
+   Markup: <div class="table-scroll" role="region" aria-label="…" tabindex="0">
+   — the region is focusable so keyboard users can scroll it with the arrow
+   keys. Edge shadows (scroll-attached "covers" over fixed shadows) appear
+   only while there is more table to scroll to, so the overflow is visible
+   rather than silently clipped on small screens. */
 .table-scroll {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+  background:
+    linear-gradient(to right, var(--app-bg, var(--bg)) 30%, transparent) left center / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--app-bg, var(--bg)) 30%, transparent) right center / 40px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--grey-300), transparent) left center / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--grey-300), transparent) right center / 12px 100% no-repeat scroll;
+  border-radius: var(--radius-sm);
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--blue-600);
+  outline-offset: 2px;
+}
+
+.table-scroll > .table {
+  width: 100%;
+  margin: 0;
+}
+
+/* Cells stay on one line where they are short (amounts, dates, badges) so a
+   narrow screen scrolls the table instead of crushing every column. */
+@media (max-width: 767px) {
+  .table-scroll > .table th,
+  .table-scroll > .table td {
+    white-space: nowrap;
+  }
+
+  .table-scroll > .table td.table__wrap,
+  .table-scroll > .table .table__note {
+    white-space: normal;
+    min-width: 12rem;
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

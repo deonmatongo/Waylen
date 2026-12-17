@@ -79,20 +79,22 @@
   <section class="panel">
     <h2 class="panel__title">Past appointments</h2>
 
-    <table class="table">
-      <thead>
-        <tr><th scope="col">When</th><th scope="col">Type</th><th scope="col">Status</th></tr>
-      </thead>
-      <tbody>
-        <% past.forEach(function (appointment) { %>
-          <tr>
-            <td><%= zoned.dateTime(appointment.startsAt) %></td>
-            <td><%= typeLabels[appointment.type] %></td>
-            <td><%= format.humaniseEnum(appointment.status) %></td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Past appointments" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">When</th><th scope="col">Type</th><th scope="col">Status</th></tr>
+        </thead>
+        <tbody>
+          <% past.forEach(function (appointment) { %>
+            <tr>
+              <td><%= zoned.dateTime(appointment.startsAt) %></td>
+              <td><%= typeLabels[appointment.type] %></td>
+              <td><%= format.humaniseEnum(appointment.status) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
 
     <%- include('../../partials/pagination', { results: pagination, baseUrl: '/portal/appointments', query: {} }) %>
   </section>

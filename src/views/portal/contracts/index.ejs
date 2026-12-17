@@ -9,42 +9,44 @@
       }) %>
 <% } else { %>
   <section class="panel">
-    <table class="table">
-      <thead>
-        <tr>
-          <th scope="col">Agreement</th>
-          <th scope="col">Status</th>
-          <th scope="col">Date</th>
-          <th scope="col"><span class="visually-hidden">Actions</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        <% contracts.forEach(function (contract) { %>
+    <div class="table-scroll" role="region" aria-label="Agreements" tabindex="0">
+      <table class="table">
+        <thead>
           <tr>
-            <td>
-              <%= contract.title %>
-              <small class="table__hint"><%= format.formatFileSize(contract.sizeBytes) %></small>
-            </td>
-            <td>
-              <span class="badge badge--<%= statusBadges[contract.status] %>">
-                <%= statusLabels[contract.status] %>
-              </span>
-            </td>
-            <td>
-              <%= contract.signedAt ? format.formatDate(contract.signedAt) : format.formatDate(contract.createdAt) %>
-            </td>
-            <td class="table__actions">
-              <a class="link-button" href="/portal/contracts/<%= contract.id %>">View</a>
-              <% if (contract.status === 'CANCELLED' || contract.status === 'EXPIRED') { %>
-                <%# Kept for reference only — no longer a current agreement. %>
-                <small class="table__hint">No longer in effect</small>
-              <% } else { %>
-                <a class="link-button" href="/portal/contracts/<%= contract.id %>?download=1">Download</a>
-              <% } %>
-            </td>
+            <th scope="col">Agreement</th>
+            <th scope="col">Status</th>
+            <th scope="col">Date</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
           </tr>
-        <% }) %>
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          <% contracts.forEach(function (contract) { %>
+            <tr>
+              <td>
+                <%= contract.title %>
+                <small class="table__hint"><%= format.formatFileSize(contract.sizeBytes) %></small>
+              </td>
+              <td>
+                <span class="badge badge--<%= statusBadges[contract.status] %>">
+                  <%= statusLabels[contract.status] %>
+                </span>
+              </td>
+              <td>
+                <%= contract.signedAt ? format.formatDate(contract.signedAt) : format.formatDate(contract.createdAt) %>
+              </td>
+              <td class="table__actions">
+                <a class="link-button" href="/portal/contracts/<%= contract.id %>">View</a>
+                <% if (contract.status === 'CANCELLED' || contract.status === 'EXPIRED') { %>
+                  <%# Kept for reference only — no longer a current agreement. %>
+                  <small class="table__hint">No longer in effect</small>
+                <% } else { %>
+                  <a class="link-button" href="/portal/contracts/<%= contract.id %>?download=1">Download</a>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   </section>
 <% } %>

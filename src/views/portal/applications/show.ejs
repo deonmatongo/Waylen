@@ -72,24 +72,26 @@
   <section class="panel">
     <h2 class="panel__title">Documents attached to this application</h2>
 
-    <table class="table">
-      <thead>
-        <tr><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Uploaded</th></tr>
-      </thead>
-      <tbody>
-        <% application.documents.forEach(function (document) { %>
-          <tr>
-            <td><%= document.originalFilename %></td>
-            <td><%= format.humaniseEnum(document.type) %></td>
-            <td>
-              <span class="badge badge--<%= document.status === 'APPROVED' ? 'positive' : document.status === 'NEEDS_CORRECTION' ? 'negative' : 'neutral' %>">
-                <%= format.humaniseEnum(document.status) %>
-              </span>
-            </td>
-            <td><%= format.formatDate(document.createdAt) %></td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Documents attached to this application" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Uploaded</th></tr>
+        </thead>
+        <tbody>
+          <% application.documents.forEach(function (document) { %>
+            <tr>
+              <td><%= document.originalFilename %></td>
+              <td><%= format.humaniseEnum(document.type) %></td>
+              <td>
+                <span class="badge badge--<%= document.status === 'APPROVED' ? 'positive' : document.status === 'NEEDS_CORRECTION' ? 'negative' : 'neutral' %>">
+                  <%= format.humaniseEnum(document.status) %>
+                </span>
+              </td>
+              <td><%= format.formatDate(document.createdAt) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   </section>
 <% } %>
