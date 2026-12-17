@@ -15,8 +15,10 @@ TEST_DATABASE_URL=postgresql://localhost:5432/waylen_test npm run db:migrate:tes
 > Prisma ignores `TEST_DATABASE_URL`; it reads `DATABASE_URL` / `DIRECT_URL`
 > and falls back to `.env`, so that command migrates whatever `.env` points
 > at — possibly production. `npm run db:migrate:test`
-> (`scripts/migrate-test-db.mjs`) refuses any host that is not local or any
-> database without "test" in its name, then sets both variables for Prisma.
+> (`scripts/migrate-test-db.mjs`) refuses any host that is not local, any
+> database without "test" in its name, Unix-socket hosts, and any query
+> parameter other than schema/sslmode/connection_limit/pgbouncer (`?host=`
+> would silently redirect the connection), then sets both variables for Prisma.
 > If you must call Prisma directly, set both inline:
 >
 > ```bash
