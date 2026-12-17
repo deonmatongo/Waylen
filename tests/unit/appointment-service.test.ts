@@ -152,6 +152,27 @@ describe('appointmentService.cancel', () => {
   });
 });
 
+describe('guest emails', () => {
+  it('omit the "Account settings" link (showPreferences: false): guests have no account', async () => {
+    mocks.prisma.appointment.findUnique.mockResolvedValue({
+      ...base,
+      status: 'REQUESTED',
+      format: 'IN_PERSON',
+      guestEmail: 'g@x.test',
+      guestName: 'Guest',
+      studentProfile: null,
+    });
+    mocks.prisma.appointment.update.mockResolvedValue({ id: 'apt1' });
+    mocks.mail.mockResolvedValue(undefined);
+
+    await appointmentService.confirm('apt1', { actorId: 'staff1' });
+
+    expect(mocks.mail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'g@x.test', data: expect.objectContaining({ showPreferences: false }) }),
+    );
+  });
+});
+
 describe('booking transaction', () => {
   const input = { fullName: 'G', email: 'g@x.test', startsAt: hours(72) };
 

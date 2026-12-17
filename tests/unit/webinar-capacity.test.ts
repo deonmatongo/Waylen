@@ -33,7 +33,8 @@ vi.mock('../../src/config/database.js', () => {
     },
   };
 });
-vi.mock('../../src/services/mail.service.js', () => ({ mailService: { send: vi.fn() } }));
+const send = vi.hoisted(() => vi.fn());
+vi.mock('../../src/services/mail.service.js', () => ({ mailService: { send } }));
 vi.mock('../../src/services/notification.service.js', () => ({ notificationService: { dispatch: vi.fn() } }));
 
 import { webinarService } from '../../src/services/webinar.service.js';
@@ -62,5 +63,15 @@ describe('webinar capacity', () => {
     const again = await webinarService.registerGuest('s', { fullName: 'a', email: 'A@x.com' });
     expect(again.email).toBe('a@x.com');
     expect(regs).toHaveLength(2);
+  });
+});
+
+describe('guest registration email', () => {
+  it('has no "Account settings" link (showPreferences: false)', async () => {
+    send.mockClear();
+    await webinarService.registerGuest('s', { fullName: 'g', email: 'g@x.com' });
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'g@x.com', data: expect.objectContaining({ showPreferences: false }) }),
+    );
   });
 });

@@ -209,6 +209,16 @@ describe('sendWebinarReminders', () => {
     );
   });
 
+  it('sends registrants no "Account settings" link (they may have no account)', async () => {
+    mocks.regFindMany.mockResolvedValue([reg('r1')]);
+    mocks.regUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.send.mockResolvedValue(undefined);
+    await sendWebinarReminders();
+    expect(mocks.send).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ showPreferences: false }) }),
+    );
+  });
+
   it('skips a row another run already claimed', async () => {
     mocks.regFindMany.mockResolvedValue([reg('r1')]);
     mocks.regUpdateMany.mockResolvedValue({ count: 0 });

@@ -102,6 +102,8 @@ export const webinarService = {
           startsAt: webinar.startsAt,
           joinUrl: webinar.joinUrl,
           location: webinar.location,
+          // Registrants may have no account, so no "Account settings" link.
+          showPreferences: false,
         },
       });
       await prisma.webinarRegistration.update({

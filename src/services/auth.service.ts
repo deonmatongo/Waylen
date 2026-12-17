@@ -488,6 +488,8 @@ export const authService = {
           fullName,
           inviteUrl: `${env.APP_URL}/reset-password/${token}`,
           expiresInDays: Math.round(INVITE_TTL_HOURS / 24),
+          // Staff have no portal settings page.
+          showPreferences: false,
         },
       });
     } catch (err) {
