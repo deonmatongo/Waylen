@@ -1,0 +1,18 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Corporate design tokens
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* Navy/gold swapped for project2's navy/blue palette — --corp-gold* names
+     kept as-is (180+ call sites) but now resolve to the blue accent. */
+  --corp-navy:      #142243;
+  --corp-navy-mid:  #1f3474;
+  --corp-navy-soft: #2847d8;
+  --corp-gold:      #2847d8;
+  --corp-gold-lt:   #6b84f0;
+  --corp-gold-bg:   #eef2ff;
+  --corp-rule:      rgba(40, 71, 216, 0.35);
+  --corp-grey:      #f3f5fb;
+  --corp-line:      #dadde5;
+}
+

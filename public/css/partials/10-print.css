@@ -1,0 +1,24 @@
+/* ── Print (invoices, offer letters) ────────────────────────────────────── */
+
+@media print {
+  .site-header,
+  .site-footer,
+  .app-topbar,
+  .app-sidebar,
+  .page-actions,
+  .button,
+  .flash-stack {
+    display: none !important;
+  }
+
+  body {
+    background: var(--white);
+  }
+
+  .panel {
+    border: 0;
+    padding: 0;
+  }
+}
+
+

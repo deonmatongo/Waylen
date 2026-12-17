@@ -1,0 +1,131 @@
+/* ── Tokens ─────────────────────────────────────────────────────────────────
+   PRD §7.1: primary brand colours are blue and black, developed here into a
+   full palette. Every component reads from these tokens, so the whole
+   platform re-skins from this one file. Components must not use raw hex or
+   rgba() colours — add a token here instead.
+   ───────────────────────────────────────────────────────────────────────── */
+
+:root {
+  /* Brand — blue and black (PRD §7.1), ported from project2 */
+  --ink-900: #0b1020;
+  --ink-800: #111827;
+  --ink-700: #142243;
+  --ink-600: #1f2937;
+  --ink-500: #657083;
+
+  --blue-700: #1f3474;
+  --blue-600: #2847d8;
+  --blue-500: #3152f4;
+  --blue-400: #6b84f0;
+  --blue-100: #e4eefc;
+  --blue-050: #eef2ff;
+  --paper: #f7f5ef;
+
+  /* Extended palette */
+  --teal-700: #0f766e;
+  --teal-600: #0d9488;
+  --teal-100: #ccfbf1;
+  --teal-050: #f0fdfa;
+  --violet-700: #6d28d9;
+  --violet-600: #7c3aed;
+  --violet-100: #ede9fe;
+  --amber-700: #b45309;
+  --amber-600: #d97706;
+  --amber-100: #fef3c7;
+  --rose-600: #e11d48;
+  --rose-100: #ffe4e6;
+  --emerald-600: #059669;
+  --emerald-100: #d1fae5;
+
+  /* Neutrals — mist/line ported from project2 */
+  --white: #ffffff;
+  --grey-050: #edeff4;
+  --grey-100: #f3f5fb;
+  --grey-200: #dadde5;
+  --grey-300: #ccd3dd;
+  --grey-500: #7b8698;
+  /* Nudged one shade darker than the original handoff value — at #657083 the
+     --text-muted body copy fell to 4.35:1 on --bg-muted, just short of WCAG
+     AA's 4.5:1 for normal text; this clears it on every background it's used
+     against while reading as effectively the same grey. */
+  --grey-600: #616b7d;
+
+  /* Status — darkened from the original design-handoff values so text set in
+     these colours on their matching *-100 tint (flash messages, badges)
+     clears WCAG AA's 4.5:1 for normal text; same hue, same *-100 pairing. */
+  /* Darkened again (Dec 2026): the previous #047d58 / #a75c05 / #ca1a41
+     only just cleared 4.5:1 (4.54 / 4.52 / 4.68) on their tints; these give
+     ~5.7:1 of headroom for small uppercase badge text. */
+  --positive-600: #036b4b;
+  --positive-100: #d1fae5;
+  --warning-600: #8f4f04;
+  --warning-100: #fef3c7;
+  --negative-600: #b0163a;
+  --negative-100: #ffe4e6;
+
+  /* Semantic */
+  --bg: var(--paper);
+  --bg-muted: var(--grey-050);
+  --text: var(--ink-600);
+  --text-strong: var(--ink-800);
+  --text-muted: var(--grey-600);
+  --border: var(--grey-200);
+  /* Outline of form controls (inputs, selects, checkboxes). WCAG 1.4.11
+     needs >= 3:1 against the control's background: --grey-500 is 3.68:1 on
+     white (the old rgba navy at 18% was 1.44:1, --app-border-strong 1.48:1).
+     --border stays light for purely decorative rules and cards. */
+  --border-control: var(--grey-500);
+  --border-control-hover: var(--ink-500);
+  /* Focus ring on the navy sidebar: --blue-500 is only 2.72:1 there;
+     --blue-400 is 4.62:1. */
+  --focus-on-dark: var(--blue-400);
+  --accent: var(--blue-600);
+  --accent-hover: var(--blue-700);
+
+  /* Verdana throughout the site (client request) — a system font, so no
+     @font-face is needed; Geneva/sans-serif cover platforms without it. */
+  --font-sans: Verdana, Geneva, sans-serif;
+  --font-display: Verdana, Geneva, sans-serif;
+  --font-accent: Verdana, Geneva, sans-serif;
+  --font-hero: Verdana, Geneva, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, SFMono-Regular, 'Menlo', 'Consolas', monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --text-4xl: 3rem;
+
+  /* Spacing — 4px base */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+  --sp-8: 4rem;
+  --sp-9: 6rem;
+
+  /* Softer, rounder shape language ported from project2. */
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(11, 16, 32, 0.06);
+  --shadow: 0 18px 46px rgba(22, 35, 74, 0.1);
+  --shadow-lg: 0 24px 60px rgba(22, 35, 74, 0.16);
+
+  --container: 1200px;
+  --container-narrow: 760px;
+  --sidebar-width: 264px;
+  --topbar-height: 64px;
+
+  --transition: 160ms cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-motion: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
