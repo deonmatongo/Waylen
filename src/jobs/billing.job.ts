@@ -2,7 +2,7 @@
  * Billing sweeps (PRD §5.4 — invoice reminders).
  */
 import { logger } from '../config/logger.js';
-import { billingService } from '../services/billing.service.js';
+import { billingService, type ReminderClaim } from '../services/billing.service.js';
 import { features } from '../config/env.js';
 import { JOB_START_BUDGET_MS, runSweep, type BatchResult } from './batch.js';
 
@@ -35,16 +35,27 @@ export async function flagOverdueInvoices(
   // Each invoice is claimed atomically inside `recordReminderSent`, right
   // before its reminder goes out, so overlapping runs skip anything reminded
   // within the interval and candidates this run never reaches stay unclaimed.
-  // There is no release on a per-item timeout: the claim lives in
-  // billingService. A timed-out invoice is reminded again after the interval,
-  // and dispatch records a failed email for the notification-retry cron.
-  // The service can't exclude ids, so runSweep filters attempted ones out.
+  // On a per-item timeout the claim is released (restored to its previous
+  // value, only if still ours) so the next run retries instead of waiting out
+  // the interval; if the send then completes anyway it is re-stamped.
+  const claims = new Map<string, ReminderClaim>();
   const result = await runSweep(
     'overdue-invoice-reminders',
-    (_excludeIds, take) => billingService.listReminderCandidates(REMINDER_INTERVAL_DAYS, take),
+    (excludeIds, take) =>
+      billingService.listReminderCandidates(REMINDER_INTERVAL_DAYS, take, excludeIds),
     (invoiceId) => invoiceId,
-    (invoiceId) =>
-      billingService.recordReminderSent(invoiceId, { minIntervalDays: REMINDER_INTERVAL_DAYS }),
+    async (invoiceId, ctx) => {
+      const sent = await billingService.recordReminderSent(invoiceId, {
+        minIntervalDays: REMINDER_INTERVAL_DAYS,
+        onClaim: (claim) => claims.set(invoiceId, claim),
+      });
+      if (sent && ctx.timedOut) {
+        await billingService.restampReminder(invoiceId).catch((err: unknown) =>
+          logger.error({ err, invoiceId }, 'Could not re-stamp a reminder sent after its claim was released'),
+        );
+      }
+      return sent;
+    },
     {
       batchSize: options.batchSize,
       concurrency: options.concurrency,
@@ -52,6 +63,10 @@ export async function flagOverdueInvoices(
       // markOverdue above counts against the same budget.
       budgetMs: (options.budgetMs ?? JOB_START_BUDGET_MS) - (clock() - startedAt),
       now: clock,
+      onTimeout: async (invoiceId) => {
+        const claim = claims.get(invoiceId);
+        if (claim) await billingService.releaseReminderClaim(claim);
+      },
     },
   );
   if (result.succeeded > 0) logger.info({ count: result.succeeded }, 'Overdue invoice reminders sent');

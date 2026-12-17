@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 const invoiceCreate = vi.fn();
 const invoiceFindFirst = vi.fn();
 const invoiceUpdateMany = vi.fn();
+const invoiceFindMany = vi.fn();
 const paymentUpdateMany = vi.fn();
 const dispatch = vi.fn();
 
@@ -27,6 +28,7 @@ vi.mock('../../src/config/database.js', () => {
           Promise.resolve({ number: 'INV-1', studentProfileId: 'sp', studentProfile: { userId: 'u1' } }),
         ),
         updateMany: (...a: unknown[]) => invoiceUpdateMany(...a),
+        findMany: (...a: unknown[]) => invoiceFindMany(...a),
       },
       payment: { updateMany: (...a: unknown[]) => paymentUpdateMany(...a) },
     },
@@ -41,7 +43,7 @@ const input = {
 };
 
 beforeEach(() => {
-  [invoiceCreate, invoiceFindFirst, invoiceUpdateMany, paymentUpdateMany, dispatch].forEach((m) => m.mockReset());
+  [invoiceCreate, invoiceFindFirst, invoiceUpdateMany, invoiceFindMany, paymentUpdateMany, dispatch].forEach((m) => m.mockReset());
 });
 
 describe('invoice number allocation', () => {
@@ -89,6 +91,35 @@ describe('reminders', () => {
     expect(where.OR[0]).toEqual({ reminderSentAt: null });
     expect(where.OR[1].reminderSentAt.lt).toBeInstanceOf(Date);
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ event: 'invoice.reminder' }));
+  });
+
+  it('reports the claim (stamp + previous value) and releases only while it is still ours', async () => {
+    invoiceUpdateMany.mockResolvedValueOnce({ count: 1 });
+    let claim: { invoiceId: string; previous: Date | null; stamp: Date } | undefined;
+    await billingService.recordReminderSent('i1', { minIntervalDays: 3, onClaim: (c) => (claim = c) });
+    expect(claim).toMatchObject({ invoiceId: 'i1', previous: null });
+    expect(invoiceUpdateMany.mock.calls[0]![0].where.AND).toEqual([{ reminderSentAt: null }]);
+    expect(invoiceUpdateMany.mock.calls[0]![0].data.reminderSentAt).toBe(claim!.stamp);
+
+    invoiceUpdateMany.mockResolvedValueOnce({ count: 1 });
+    expect(await billingService.releaseReminderClaim(claim!)).toBe(true);
+    expect(invoiceUpdateMany.mock.calls[1]![0]).toEqual({
+      where: { id: 'i1', reminderSentAt: claim!.stamp },
+      data: { reminderSentAt: null },
+    });
+
+    invoiceUpdateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await billingService.releaseReminderClaim(claim!)).toBe(false);
+  });
+
+  it('listReminderCandidates excludes already-attempted ids with notIn', async () => {
+    invoiceFindMany.mockResolvedValue([{ id: 'i9' }]);
+    expect(await billingService.listReminderCandidates(3, 10, ['i1', 'i2'])).toEqual(['i9']);
+    expect(invoiceFindMany.mock.calls[0]![0].where.id).toEqual({ notIn: ['i1', 'i2'] });
+    expect(invoiceFindMany.mock.calls[0]![0].take).toBe(10);
+
+    await billingService.listReminderCandidates(3, 10);
+    expect(invoiceFindMany.mock.calls[1]![0].where.id).toBeUndefined();
   });
 });
 

@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   markOverdue: vi.fn(),
   listReminderCandidates: vi.fn(),
   recordReminderSent: vi.fn(),
+  releaseReminderClaim: vi.fn(),
+  restampReminder: vi.fn(),
   expireStalePendingPayments: vi.fn(),
   reconcileInvoiceBalances: vi.fn(),
 }));
@@ -34,6 +36,8 @@ vi.mock('../../src/services/billing.service.js', () => ({
     markOverdue: mocks.markOverdue,
     listReminderCandidates: mocks.listReminderCandidates,
     recordReminderSent: mocks.recordReminderSent,
+    releaseReminderClaim: mocks.releaseReminderClaim,
+    restampReminder: mocks.restampReminder,
     expireStalePendingPayments: mocks.expireStalePendingPayments,
     reconcileInvoiceBalances: mocks.reconcileInvoiceBalances,
   },
@@ -231,7 +235,7 @@ describe('flagOverdueInvoices', () => {
 
     const result = await flagOverdueInvoices({ batchSize: 50 });
 
-    expect(mocks.listReminderCandidates).toHaveBeenCalledWith(3, 50);
+    expect(mocks.listReminderCandidates).toHaveBeenCalledWith(3, 50, []);
     expect(mocks.recordReminderSent).toHaveBeenCalledTimes(3);
     expect(result).toMatchObject({ succeeded: 3, timedOut: false });
     expect(mocks.expireStalePendingPayments).toHaveBeenCalled();
@@ -260,6 +264,46 @@ describe('flagOverdueInvoices', () => {
     expect(result).toMatchObject({ deferred: 1, timedOut: true });
     expect(mocks.expireStalePendingPayments).not.toHaveBeenCalled();
     expect(mocks.reconcileInvoiceBalances).not.toHaveBeenCalled();
+  });
+
+  it('excludes ids already attempted this run in the database query', async () => {
+    mocks.listReminderCandidates
+      .mockResolvedValueOnce(['i1', 'i2'])
+      .mockResolvedValueOnce(['i3'])
+      .mockResolvedValue([]);
+    mocks.recordReminderSent.mockResolvedValue(true);
+
+    const result = await flagOverdueInvoices({ batchSize: 2 });
+
+    expect(mocks.listReminderCandidates).toHaveBeenNthCalledWith(1, 3, 2, []);
+    expect(mocks.listReminderCandidates).toHaveBeenNthCalledWith(2, 3, 2, ['i1', 'i2']);
+    expect(result).toMatchObject({ succeeded: 3 });
+  });
+
+  it('releases exactly its own claim when an item times out', async () => {
+    const claim = { invoiceId: 'i1', previous: new Date('2026-01-01'), stamp: new Date('2026-12-17') };
+    mocks.listReminderCandidates.mockResolvedValueOnce(['i1']).mockResolvedValue([]);
+    mocks.recordReminderSent.mockImplementation(
+      (_id: string, opts: { onClaim: (c: typeof claim) => void }) => {
+        opts.onClaim(claim);
+        return new Promise<boolean>(() => {}); // the send hangs
+      },
+    );
+    mocks.releaseReminderClaim.mockResolvedValue(true);
+
+    const result = await flagOverdueInvoices({ itemTimeoutMs: 20 });
+
+    expect(mocks.releaseReminderClaim).toHaveBeenCalledWith(claim);
+    expect(result).toMatchObject({ failed: 1 });
+  });
+
+  it('does not release anything when the claim was never taken', async () => {
+    mocks.listReminderCandidates.mockResolvedValueOnce(['i1']).mockResolvedValue([]);
+    mocks.recordReminderSent.mockImplementation(() => new Promise<boolean>(() => {}));
+
+    await flagOverdueInvoices({ itemTimeoutMs: 20 });
+
+    expect(mocks.releaseReminderClaim).not.toHaveBeenCalled();
   });
 });
 
