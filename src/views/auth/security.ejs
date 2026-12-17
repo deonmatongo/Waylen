@@ -15,15 +15,17 @@
     <form class="form" method="post" action="/account/security" novalidate>
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="action" value="disable">
-      <% if (errors.disable) { %><p class="field-error" role="alert"><%= errors.disable %></p><% } %>
+      <% if (errors.disable) { %><p class="field-error" id="disable-error" role="alert"><%= errors.disable %></p><% } %>
       <div class="field">
         <label class="field__label" for="currentPassword">Current password</label>
         <input class="field__input" type="password" id="currentPassword" name="currentPassword"
-               autocomplete="current-password" required>
+               autocomplete="current-password" required
+               <%- errors.disable ? 'aria-invalid="true" aria-describedby="disable-error"' : '' %>>
       </div>
       <div class="field">
         <label class="field__label" for="code">Authentication or recovery code</label>
-        <input class="field__input" type="text" id="code" name="code" autocomplete="one-time-code" required>
+        <input class="field__input" type="text" id="code" name="code" autocomplete="one-time-code" required
+               <%- errors.disable ? 'aria-invalid="true" aria-describedby="disable-error"' : '' %>>
       </div>
       <button class="button" type="submit">Disable two-factor authentication</button>
     </form>
@@ -49,8 +51,9 @@
       <div class="field">
         <label class="field__label" for="code">6-digit code</label>
         <input class="field__input" type="text" id="code" name="code" inputmode="numeric"
-               autocomplete="one-time-code" required>
-        <% if (errors.code) { %><p class="field-error"><%= errors.code %></p><% } %>
+               autocomplete="one-time-code" required
+               <%- errors.code ? 'aria-invalid="true" aria-describedby="code-error"' : '' %>>
+        <% if (errors.code) { %><p class="field-error" id="code-error"><%= errors.code %></p><% } %>
       </div>
       <button class="button button--primary" type="submit">Turn on two-factor authentication</button>
     </form>

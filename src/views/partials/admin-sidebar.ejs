@@ -25,10 +25,12 @@
       <% } %>
       <ul class="app-sidebar__list">
         <% filtered.filter(function(i){ return (i.group || 'Other') === group; }).forEach(function(item) { %>
+          <% var isExact = currentPath === item.href;
+             var isCurrent = isExact || (item.href !== '/admin' && currentPath.startsWith(item.href + '/')); %>
           <li>
-            <a class="app-sidebar__link<%= currentPath === item.href || (item.href !== '/admin' && currentPath.startsWith(item.href)) ? ' is-current' : '' %>"
+            <a class="app-sidebar__link<%= isCurrent ? ' is-current' : '' %>"
                href="<%= item.href %>"
-               <%= currentPath === item.href ? 'aria-current="page"' : '' %>>
+               <%- isExact ? 'aria-current="page"' : isCurrent ? 'aria-current="true"' : '' %>>
               <span class="app-sidebar__icon icon icon--<%= item.icon %>" aria-hidden="true"></span>
               <span class="app-sidebar__label"><%= item.label %></span>
             </a>

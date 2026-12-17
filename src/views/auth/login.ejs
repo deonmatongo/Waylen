@@ -12,7 +12,7 @@
     <label class="field__label" for="email">Email address</label>
     <input class="field__input" type="email" id="email" name="email" autocomplete="email"
            value="<%= values.email || '' %>" required
-           <%= errors.email ? 'aria-invalid="true" aria-describedby="email-error"' : '' %>>
+           <%- errors.email ? 'aria-invalid="true" aria-describedby="email-error"' : '' %>>
     <% if (errors.email) { %>
       <p class="field-error" id="email-error"><%= errors.email[0] %></p>
     <% } %>
@@ -22,7 +22,7 @@
     <label class="field__label" for="password">Password</label>
     <input class="field__input" type="password" id="password" name="password"
            autocomplete="current-password" required
-           <%= errors.password ? 'aria-invalid="true" aria-describedby="password-error"' : '' %>>
+           <%- errors.password ? 'aria-invalid="true" aria-describedby="password-error"' : '' %>>
     <% if (errors.password) { %>
       <p class="field-error" id="password-error"><%= errors.password[0] %></p>
     <% } %>

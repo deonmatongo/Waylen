@@ -5,6 +5,6 @@
   <% tabs.forEach(function (tab) { %>
     <a class="portal-subnav__link<%= currentPath === tab.href ? ' is-current' : '' %>"
        href="<%= tab.href %>"
-       <%= currentPath === tab.href ? 'aria-current="page"' : '' %>><%= tab.label %></a>
+       <%- currentPath === tab.href ? 'aria-current="page"' : '' %>><%= tab.label %></a>
   <% }) %>
 </nav>
