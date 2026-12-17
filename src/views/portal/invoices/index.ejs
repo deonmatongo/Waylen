@@ -9,19 +9,7 @@
       <p>
         <% results.outstanding.forEach(function (o, i) { %><%= i ? ' + ' : '' %><strong><%= format.formatMoney(o.amountMinor, o.currency) %></strong><% }) %>
       </p>
-      <%
-        // Next due date: only computed when every invoice is on this page —
-        // the balance query does not carry due dates, so a paginated list
-        // could otherwise show a later date than the real next one.
-        var nextDue = null;
-        if (results.totalPages === 1) {
-          invoices.forEach(function (inv) {
-            if (['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(inv.status) && inv.dueAt && inv.totalMinor > inv.paidMinor) {
-              if (!nextDue || inv.dueAt < nextDue.dueAt) nextDue = inv;
-            }
-          });
-        }
-      %>
+      <% var nextDue = results.nextDue; /* across all open invoices, every page */ %>
       <% if (nextDue) { %>
         <p class="panel__note">
           Next payment due: <strong><%= format.formatDate(nextDue.dueAt) %></strong>

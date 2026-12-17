@@ -29,6 +29,7 @@ vi.mock('../../src/config/database.js', () => {
         ),
         updateMany: (...a: unknown[]) => invoiceUpdateMany(...a),
         findMany: (...a: unknown[]) => invoiceFindMany(...a),
+        count: vi.fn(() => Promise.resolve(45)),
       },
       payment: { updateMany: (...a: unknown[]) => paymentUpdateMany(...a) },
     },
@@ -131,5 +132,22 @@ describe('expireStalePendingPayments', () => {
     expect(where).toMatchObject({ status: 'PENDING', provider: { not: null } });
     expect(Date.now() - where.createdAt.lt.getTime()).toBeGreaterThanOrEqual(48 * 3_600_000 - 1000);
     expect(data.status).toBe('FAILED');
+  });
+});
+
+describe('listPageForStudent', () => {
+  it('reports the next payment due across all open invoices, not just the current page', async () => {
+    const open = [
+      { id: 'a', number: 'INV-A', totalMinor: 100, paidMinor: 0, currency: 'EUR', status: 'SENT', dueAt: new Date('2027-03-01') },
+      { id: 'b', number: 'INV-B', totalMinor: 100, paidMinor: 100, currency: 'EUR', status: 'PARTIALLY_PAID', dueAt: new Date('2026-01-01') },
+      { id: 'c', number: 'INV-C', totalMinor: 100, paidMinor: 40, currency: 'EUR', status: 'OVERDUE', dueAt: new Date('2027-01-15') },
+      { id: 'd', number: 'INV-D', totalMinor: 100, paidMinor: 0, currency: 'EUR', status: 'SENT', dueAt: null },
+    ];
+    // First findMany is the page of items, second is the open-invoice summary.
+    invoiceFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce(open);
+    const result = await billingService.listPageForStudent('sp', { page: 3, perPage: 20 });
+    expect(result.totalPages).toBe(3);
+    expect(result.nextDue).toMatchObject({ id: 'c', number: 'INV-C' });
+    expect(invoiceFindMany.mock.calls[1]![0].select).toMatchObject({ dueAt: true, id: true, number: true });
   });
 });

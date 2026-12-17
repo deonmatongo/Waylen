@@ -429,9 +429,23 @@ export const billingService = {
       }),
       prisma.invoice.findMany({
         where: { studentProfileId, status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] } },
-        select: { totalMinor: true, paidMinor: true, currency: true, status: true },
+        select: {
+          id: true,
+          number: true,
+          totalMinor: true,
+          paidMinor: true,
+          currency: true,
+          status: true,
+          dueAt: true,
+        },
       }),
     ]);
+
+    // Earliest due date across ALL open invoices, not just this page.
+    const nextDue =
+      open
+        .filter((invoice) => invoice.dueAt && invoice.totalMinor > invoice.paidMinor)
+        .sort((a, b) => (a.dueAt?.getTime() ?? 0) - (b.dueAt?.getTime() ?? 0))[0] ?? null;
 
     const byCurrency = new Map<string, number>();
     for (const invoice of open) {
@@ -449,6 +463,7 @@ export const billingService = {
       totalPages,
       outstanding: [...byCurrency].map(([currency, amountMinor]) => ({ currency, amountMinor })),
       overdueCount: open.filter((invoice) => invoice.status === 'OVERDUE').length,
+      nextDue,
     };
   },
 
