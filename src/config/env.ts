@@ -151,13 +151,6 @@ const refined = schema.superRefine((data, ctx) => {
   }
 
   if (data.NODE_ENV === 'production') {
-    if (!data.SENTRY_DSN) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['SENTRY_DSN'],
-        message: 'SENTRY_DSN is required in production so unexpected errors are reported',
-      });
-    }
     if (!data.APP_URL.startsWith('https://')) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -276,6 +269,17 @@ if (!parsed.success) {
 }
 
 const raw = parsed.data;
+
+// Not a boot failure: Vercel Preview also runs with NODE_ENV=production, and
+// exiting would take down every deploy that hasn't set it yet. Loud instead.
+if (raw.NODE_ENV === 'production' && !raw.SENTRY_DSN) {
+  // The logger is built from this module, so it isn't available yet.
+  // eslint-disable-next-line no-console
+  console.error(
+    'SENTRY_DSN is not set: unexpected errors in this production deployment will NOT be reported. ' +
+      'Set it for Production and Preview (see docs/runbook-production.md).',
+  );
+}
 
 const upload = resolveMaxUploadMb(raw.MAX_UPLOAD_SIZE_MB, { onVercel: Boolean(process.env.VERCEL) });
 if (upload.clamped) {

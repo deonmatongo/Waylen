@@ -193,20 +193,24 @@ malformed bodies) onto our own hierarchy before deciding a status. Two reasons:
 a rejected CSRF token is the user's problem, not a 500 claiming we broke; and
 expected client errors logged at `error` level would bury real bugs.
 
-### Error reporting (Sentry) — wired, inactive
+### Error reporting (Sentry)
 
 `src/config/sentry.ts` initialises `@sentry/node` from `SENTRY_DSN` and
 exposes `captureUnexpectedError`, called from the same `!isOperational`/500
 branch in `errorHandler.ts` and `routes/api/index.ts` that already logs via
 `logger.error`, plus the process-level `unhandledRejection`/`uncaughtException`
-handlers in `server.ts`. Only genuine bugs are reported — never 4xx/`AppError`
-— and only the path, method and status are attached, never request bodies,
-headers, or cookies.
+handlers and the cold-start failure path in `server.ts`. Only genuine bugs are
+reported — never 4xx/`AppError` — and only the path, method and status are
+attached, never request bodies, headers, or cookies. On Vercel the handler
+flushes captured events (`flushSentry`, up to 2s) before returning, since the
+instance can be frozen as soon as the response is sent.
 
-`SENTRY_DSN` is unset in every environment today, so `initSentry()` is a
-no-op and nothing is actually sent anywhere. To activate it in a real
-deployment: create a Sentry project, set `SENTRY_DSN` to its ingest DSN in
-that environment's config, and redeploy — no code change needed.
+`SENTRY_DSN` must be set for the Production **and** Preview environments
+(Preview also runs with `NODE_ENV=production`). It is not a boot failure:
+when it is missing in production, boot logs a loud error and Sentry stays a
+no-op, so nothing is reported. To activate it: create a Sentry project, set
+`SENTRY_DSN` to its ingest DSN in Vercel for both environments, and redeploy.
+No code change is needed.
 
 ---
 

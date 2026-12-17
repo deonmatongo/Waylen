@@ -10,6 +10,7 @@ import { env } from '../config/env.js';
 import { logger, redactUrl } from '../config/logger.js';
 import { captureUnexpectedError } from '../config/sentry.js';
 import { safeReferrerPath } from './safeRedirect.js';
+import { fileTooLargeMessage } from './upload.js';
 import {
   AppError,
   ForbiddenError,
@@ -50,7 +51,7 @@ function normalise(err: unknown): unknown {
 
   // Multer upload rejections — all client errors, not server faults.
   if (candidate?.code === 'LIMIT_FILE_SIZE') {
-    return new ValidationError('That file is too large. The limit is 15 MB.');
+    return new ValidationError(fileTooLargeMessage());
   }
   if (candidate?.code === 'LIMIT_FILE_COUNT' || candidate?.code === 'LIMIT_UNEXPECTED_FILE') {
     return new ValidationError('Too many files, or an unexpected upload field.');

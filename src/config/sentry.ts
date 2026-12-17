@@ -1,7 +1,8 @@
 /**
  * Error reporting (Sentry). Inactive without a DSN.
  *
- * `SENTRY_DSN` is required in production (env.ts) and optional elsewhere.
+ * `SENTRY_DSN` should be set for Production and Preview; when it's missing in
+ * production, env.ts logs a loud error at boot (it does not exit).
  * `initSentry()` and `captureUnexpectedError()` are
  * both deliberate no-ops in that case: they must never throw, and must never
  * attempt a network call, since there is nowhere to send it. Only genuinely

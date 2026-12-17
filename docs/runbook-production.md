@@ -23,8 +23,20 @@ fails) unless these are set in the Vercel project's Production environment:
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Shared rate-limit store. Both or neither. |
 | `STORAGE_DRIVER=s3` + `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `local` is rejected on Vercel (ephemeral disk). `S3_ENDPOINT` only for R2/Supabase Storage. |
 | `MAIL_DRIVER=smtp` + `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER` (+ `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`) | `console` is rejected in production. |
-| `SENTRY_DSN` | Error reporting. Events are flushed before the function returns. |
 | Gateway keys | At least one of `STRIPE_SECRET_KEY` / `PAYSTACK_SECRET_KEY` / `FLUTTERWAVE_SECRET_KEY` when `FEATURE_PAYMENTS=true`. |
+
+### Pre-deploy checklist (Production **and** Preview)
+
+Vercel Preview deployments also run with `NODE_ENV=production`, so they need
+the same values (point them at non-production databases, buckets and keys).
+
+- [ ] Every variable in the table above is set.
+- [ ] `SENTRY_DSN` is set. **Must be set for Production and Preview.** It is
+      not enforced at boot (a missing DSN only logs a loud error), so a deploy
+      without it runs with no error reporting at all.
+- [ ] `DATABASE_URL` ends with `?pgbouncer=true&connection_limit=1`.
+- [ ] `MAX_UPLOAD_SIZE_MB` is unset or ≤ 4.
+- [ ] The project is on Vercel Pro (section 2).
 
 `.env.example` documents every variable. After changing env vars in Vercel,
 redeploy: running functions keep the old values.
