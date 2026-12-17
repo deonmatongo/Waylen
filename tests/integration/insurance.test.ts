@@ -10,10 +10,11 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import type { Express } from 'express';
+import type { Server } from 'node:http';
+import { listenOnLoopback } from '../support/loopback.js';
 import type { PrismaClient } from '@prisma/client';
 
-let app: Express;
+let app: Server;
 let prisma: PrismaClient;
 
 const RUN_ID = `insurance-${Date.now()}`;
@@ -62,7 +63,7 @@ async function primeCsrf(path: string, cookies = ''): Promise<{ cookies: string;
 beforeAll(async () => {
   const appModule = await import('../../src/app.js');
   const dbModule = await import('../../src/config/database.js');
-  app = appModule.createApp();
+  app = await listenOnLoopback(appModule.createApp());
   prisma = dbModule.prisma;
 
   // A guaranteed ACTIVE INSURANCE partner for this run — purchase() picks

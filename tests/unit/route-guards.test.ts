@@ -9,6 +9,8 @@
  * guard let it through.
  */
 import { describe, it, expect, vi, beforeAll } from 'vitest';
+import type { Server } from 'node:http';
+import { listenOnLoopback } from '../support/loopback.js';
 import express, { type Express, type NextFunction, type Request, type Response, type Router } from 'express';
 import request from 'supertest';
 import type { UserRole } from '@prisma/client';
@@ -42,6 +44,10 @@ type Role = UserRole | 'ANON';
 const ROLES: UserRole[] = ['STUDENT', 'COUNSELLOR', 'ADMIN_STAFF', 'SUPER_ADMIN'];
 
 let app: Express;
+// One loopback server for the whole file. Handing supertest the bare app binds
+// a new wildcard server per request (~700 here), which on macOS can collide
+// with another process's 127.0.0.1 listener — see tests/support/loopback.ts.
+let server: Server;
 let adminRouter: Router;
 
 function identity(req: Request, _res: Response, next: NextFunction): void {
@@ -73,12 +79,16 @@ beforeAll(async () => {
   app.use((err: { statusCode?: number }, _req: Request, res: Response, _next: NextFunction) => {
     res.status(err.statusCode ?? 500).json({ error: err.statusCode ? 'denied-or-handled' : 'internal' });
   });
-});
+  server = await listenOnLoopback(app);
+  // Cold-importing the whole admin + portal route graph can take well over the
+  // default 10s hook timeout on a heavily loaded machine.
+}, 60_000);
 
 async function hit(method: string, path: string, role: Role): Promise<number> {
-  const verb = (request(app) as unknown as Record<string, (p: string) => request.Test>)[method];
+  const agent = request(server) as unknown as Record<string, (p: string) => request.Test>;
+  const verb = agent[method];
   if (!verb) throw new Error(`Unsupported method ${method}`);
-  const req = verb.call(request(app), path);
+  const req = verb.call(agent, path);
   req.set('Accept', 'application/json');
   if (role !== 'ANON') req.set('x-test-role', role);
   const res = await req.send(method === 'get' ? undefined : {});
@@ -154,7 +164,7 @@ describe('anonymous visitors', () => {
   it.each(['/admin', '/admin/students', '/admin/users', '/portal', '/portal/documents'])(
     'GET %s redirects to /login',
     async (path) => {
-      const res = await request(app).get(path);
+      const res = await request(server).get(path);
       expect(res.status).toBe(302);
       expect(res.headers.location).toBe('/login');
     },
@@ -176,7 +186,9 @@ describe('unverified accounts', () => {
     });
     const { portalRouter } = await import('../../src/routes/portal/index.js');
     verifying.use('/portal', portalRouter);
-    const res = await request(verifying).get('/portal').set('x-test-role', 'STUDENT');
+    const res = await request(await listenOnLoopback(verifying))
+      .get('/portal')
+      .set('x-test-role', 'STUDENT');
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('/verify-email/pending');
   });

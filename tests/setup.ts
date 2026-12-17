@@ -5,6 +5,18 @@
  * at a throwaway one, never at development or production data.
  */
 import 'dotenv/config';
+import http from 'node:http';
+import { afterAll } from 'vitest';
+import { closeLoopbackServers } from './support/loopback.js';
+
+// Node >= 19 pools client sockets by default (globalAgent keepAlive: true),
+// keyed by host:port. supertest closes a throwaway server after each request,
+// so a later server on a recycled port could be handed a pooled socket to the
+// closed one ("socket hang up"). Tests never benefit from keep-alive.
+http.globalAgent = new http.Agent({ keepAlive: false });
+
+// Servers started with listenOnLoopback() are closed at the end of each file.
+afterAll(closeLoopbackServers);
 
 process.env.NODE_ENV = 'test';
 process.env.LOG_LEVEL = 'error';

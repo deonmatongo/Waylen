@@ -8,7 +8,11 @@
  * "No CSRF token found on page".
  */
 import request from 'supertest';
+import type { Server } from 'node:http';
 import type { Express } from 'express';
+
+/** An app, or (preferably) a server from tests/support/loopback.ts. */
+type App = Express | Server;
 
 export const TEST_PASSWORD = 'Str0ngPassw0rd!';
 
@@ -49,7 +53,7 @@ export function extractCsrfToken(res: request.Response, path = ''): string {
 
 /** GETs `path` with `cookies` and returns the merged jar plus that page's token. */
 export async function freshCsrf(
-  app: Express,
+  app: App,
   cookies: string,
   path: string,
 ): Promise<{ cookies: string; csrfToken: string }> {
@@ -58,7 +62,7 @@ export async function freshCsrf(
 }
 
 /** Signs in through the real /login form and returns the session cookie jar. */
-export async function loginAs(app: Express, email: string, password = TEST_PASSWORD): Promise<string> {
+export async function loginAs(app: App, email: string, password = TEST_PASSWORD): Promise<string> {
   const form = await request(app).get('/login');
   let cookies = mergeCookies('', form);
   const token = extractCsrfToken(form, '/login');
