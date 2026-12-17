@@ -66,16 +66,47 @@
     });
   }
 
-  /** Sidebar toggle in the portal and back-office shells. */
+  /**
+   * Sidebar toggle in the portal and back-office shells (below 768px the
+   * sidebar is hidden until opened). Opening moves focus to the first link
+   * in the menu; Escape or the toggle closes it and returns focus to the
+   * toggle; aria-expanded always mirrors the state, including when the
+   * viewport grows past the breakpoint and the sidebar becomes permanent.
+   */
   function initAppSidebar() {
     var toggle = document.querySelector('[data-sidebar-toggle]');
     var sidebar = document.getElementById('app-sidebar');
     if (!toggle || !sidebar) return;
 
-    toggle.addEventListener('click', function () {
-      var isOpen = sidebar.classList.toggle('is-open');
+    var desktop = window.matchMedia('(min-width: 768px)');
+
+    function setOpen(isOpen, moveFocus) {
+      sidebar.classList.toggle('is-open', isOpen);
       toggle.setAttribute('aria-expanded', String(isOpen));
+      if (!moveFocus) return;
+      if (isOpen) {
+        var first = sidebar.querySelector('a[href], button:not([disabled])');
+        if (first) first.focus();
+      } else {
+        toggle.focus();
+      }
+    }
+
+    toggle.addEventListener('click', function () {
+      setOpen(!sidebar.classList.contains('is-open'), true);
     });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && sidebar.classList.contains('is-open') && !desktop.matches) {
+        setOpen(false, true);
+      }
+    });
+
+    var onBreakpoint = function () {
+      if (desktop.matches) setOpen(false, false);
+    };
+    if (desktop.addEventListener) desktop.addEventListener('change', onBreakpoint);
+    else if (desktop.addListener) desktop.addListener(onBreakpoint);
   }
 
   /**
