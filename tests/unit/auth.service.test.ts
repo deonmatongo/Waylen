@@ -235,3 +235,35 @@ describe('unsuspend', () => {
     expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 });
+
+describe('"Account settings" link in auth emails (showPreferences)', () => {
+  const prefs = () => (mailSend.mock.calls[0]![0] as { data: { showPreferences?: boolean } }).data.showPreferences;
+
+  it('password reset: only students get it, staff do not', async () => {
+    prismaMock.user.findUnique.mockResolvedValue({ id: 'u1', email: 'a@b.co', fullName: 'A', role: 'STUDENT' });
+    await authService.requestPasswordReset('a@b.co');
+    expect(prefs()).toBe(true);
+
+    mailSend.mockClear();
+    prismaMock.user.findUnique.mockResolvedValue({ id: 'u2', email: 's@b.co', fullName: 'S', role: 'ADMIN_STAFF' });
+    await authService.requestPasswordReset('s@b.co');
+    expect(prefs()).toBe(false);
+  });
+
+  it('lockout notice and existing-account notice follow the role; verification never shows it', async () => {
+    await authService.sendLockoutNotice('s@b.co', 'S', 'COUNSELLOR');
+    expect(prefs()).toBe(false);
+    mailSend.mockClear();
+    await authService.sendLockoutNotice('a@b.co', 'A', 'STUDENT');
+    expect(prefs()).toBe(true);
+
+    mailSend.mockClear();
+    prismaMock.user.findUnique.mockResolvedValue({ id: 'u2', fullName: 'S', role: 'SUPER_ADMIN' });
+    await authService.register({ fullName: 'X Y', email: 's@b.co', password: 'Str0ngPassw0rd!' });
+    expect(prefs()).toBe(false);
+
+    mailSend.mockClear();
+    await authService.sendVerificationEmail('n@b.co', 'N', 'tok');
+    expect(prefs()).toBe(false);
+  });
+});
