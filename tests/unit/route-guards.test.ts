@@ -138,7 +138,7 @@ const COUNSELLOR_DENIED: [string, string][] = [
   ['get', '/admin/referrals'], ['post', '/admin/referrals'], ['post', '/admin/referrals/x/status'],
   ['post', '/admin/invoices/payments/x/confirm'], ['post', '/admin/invoices/payments/x/reject'],
   ['post', '/admin/invoices/payments/x/refund'], ['post', '/admin/invoices/x/record-payment'],
-  ['post', '/admin/invoices/x/void'],
+  ['post', '/admin/invoices/x/void'], ['post', '/admin/invoices/x/recalculate'],
   ['get', '/admin/reports/revenue'], ['get', '/admin/reports/export'],
   ['post', '/admin/students/x/assign-counsellor'],
   ['post', '/admin/webinars'], ['get', '/admin/webinars/new'], ['get', '/admin/webinars/x/edit'], ['post', '/admin/webinars/x'],

@@ -14,6 +14,7 @@ import {
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import { PaymentMethod } from '@prisma/client';
 import { describeDispute } from '../../utils/dispute.js';
+import { auditService } from '../../services/audit.service.js';
 
 export async function index(req: Request, res: Response): Promise<void> {
   const { status } = req.query;
@@ -159,6 +160,39 @@ export async function voidInvoice(req: Request, res: Response): Promise<void> {
 
   req.flash('success', 'Invoice voided.');
   res.redirect('/admin/invoices');
+}
+
+/**
+ * Recomputes one invoice's paid amount and status from its payments, so staff
+ * can resolve an "unknown refund outcome" alert once the gateway dashboard
+ * shows what happened, without an engineer. Admin-only, audited.
+ */
+export async function recalculateBalance(req: Request, res: Response): Promise<void> {
+  const invoice = await billingService.findById(req.params.id as string);
+  await assertCanAccessStudent(req, invoice.studentProfileId);
+
+  const result = await billingService.reconcileInvoiceBalance(invoice.id);
+
+  await auditService.record({
+    actorId: req.currentUser!.id,
+    action: 'UPDATE',
+    entity: 'Invoice',
+    entityId: invoice.id,
+    studentProfileId: invoice.studentProfileId,
+    changes: {
+      recalculated: { from: null, to: result.changed ? 'changed' : 'unchanged' },
+      paidMinor: { from: invoice.paidMinor, to: result.paidMinor },
+      status: { from: invoice.status, to: result.status },
+    },
+  });
+
+  req.flash(
+    'success',
+    result.changed
+      ? `Balance recalculated: now ${result.status.replace(/_/g, ' ').toLowerCase()}.`
+      : 'Balance recalculated: it already matched the payments, nothing changed.',
+  );
+  res.redirect(`/admin/invoices/${invoice.id}`);
 }
 
 /** Payments submitted with proof, awaiting staff confirmation (PRD §8.1). */

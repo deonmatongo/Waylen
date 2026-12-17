@@ -17,6 +17,13 @@
       <button class="button button--secondary" type="submit">Send reminder</button>
     </form>
   <% } %>
+  <% if (invoice.status !== 'VOID' && invoice.status !== 'DRAFT' && ['ADMIN_STAFF', 'SUPER_ADMIN'].includes(currentUser.role)) { %>
+    <form class="inline-form" method="post" action="/admin/invoices/<%= invoice.id %>/recalculate"
+          data-confirm="Recalculate this invoice's paid amount and status from its payments? Use this after checking a refund's outcome in the gateway dashboard." data-confirm-label="Recalculate balance">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="button button--ghost" type="submit">Recalculate balance</button>
+    </form>
+  <% } %>
   <% if (invoice.paidMinor === 0 && invoice.status !== 'VOID') { %>
     <form class="inline-form" method="post" action="/admin/invoices/<%= invoice.id %>/void"
           data-confirm="Void this invoice? This cannot be undone." data-confirm-label="Void invoice">
