@@ -13,6 +13,7 @@ import {
 } from '../../validators/billing.validator.js';
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import { PaymentMethod } from '@prisma/client';
+import { describeDispute } from '../../utils/dispute.js';
 
 export async function index(req: Request, res: Response): Promise<void> {
   const { status } = req.query;
@@ -114,6 +115,7 @@ export async function show(req: Request, res: Response): Promise<void> {
     layout: 'layouts/admin',
     invoice,
     paymentMethods: Object.values(PaymentMethod),
+    disputes: Object.fromEntries(invoice.payments.map((payment) => [payment.id, describeDispute(payment)])),
   });
 }
 

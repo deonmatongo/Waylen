@@ -110,7 +110,10 @@
                   <br><small>Refunded <%= format.formatMoney(payment.refundedMinor, payment.currency) %></small>
                 <% } %>
               </td>
-              <td><%= format.humaniseEnum(payment.status) %></td>
+              <td>
+                <%= format.humaniseEnum(payment.status) %>
+                <%- include('_dispute-badge', { dispute: disputes[payment.id] }) %>
+              </td>
               <td><%= payment.manualReference || payment.providerReference || '—' %></td>
               <td>
                 <% const refundable = payment.amountMinor - payment.refundedMinor; %>
