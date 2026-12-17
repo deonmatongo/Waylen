@@ -38,20 +38,20 @@
     <tbody>
       <% results.items.forEach(function (enquiry) { %>
         <tr>
-          <td>
+          <td data-label="From">
             <a href="/admin/enquiries/<%= enquiry.id %>"><%= enquiry.fullName %></a>
             <small class="table__hint"><%= enquiry.email %></small>
           </td>
-          <td><%= enquiry.source || '—' %></td>
-          <td><%= enquiry.opportunity ? enquiry.opportunity.title : (enquiry.countryOfInterest || '—') %></td>
-          <td>
+          <td data-label="Source"><%= enquiry.source || '—' %></td>
+          <td data-label="Interest"><%= enquiry.opportunity ? enquiry.opportunity.title : (enquiry.countryOfInterest || '—') %></td>
+          <td data-label="Status">
             <span class="badge badge--<%= enquiry.status === 'NEW' ? 'negative' : enquiry.status === 'CONVERTED' ? 'positive' : 'neutral' %>">
               <%= format.humaniseEnum(enquiry.status) %>
             </span>
           </td>
-          <td><%= format.relativeTime(enquiry.createdAt) %></td>
-          <td><%= enquiry.studentProfile ? enquiry.studentProfile.reference : '—' %></td>
-          <td class="table__actions">
+          <td data-label="Received"><%= format.relativeTime(enquiry.createdAt) %></td>
+          <td data-label="Became student"><%= enquiry.studentProfile ? enquiry.studentProfile.reference : '—' %></td>
+          <td data-label="Actions" class="table__actions">
             <a class="link-button" href="/admin/enquiries/<%= enquiry.id %>">Open</a>
           </td>
         </tr>

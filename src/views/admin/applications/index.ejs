@@ -41,18 +41,18 @@
     <tbody>
       <% applications.forEach(function (application) { %>
         <tr>
-          <td><code><%= application.reference %></code></td>
-          <td>
+          <td data-label="Reference"><code><%= application.reference %></code></td>
+          <td data-label="Student">
             <a href="/admin/students/<%= application.studentProfile.id %>">
               <%= application.studentProfile.user.fullName %>
             </a>
           </td>
-          <td><%= application.programmeName || '—' %></td>
-          <td><%= application.country ? application.country.name : '—' %></td>
-          <td><span class="badge badge--neutral"><%= format.humaniseEnum(application.stage) %></span></td>
-          <td><%= format.humaniseEnum(application.outcome) %></td>
-          <td><%= format.formatDate(application.applicationDeadline) %></td>
-          <td class="table__actions">
+          <td data-label="Programme"><%= application.programmeName || '—' %></td>
+          <td data-label="Country"><%= application.country ? application.country.name : '—' %></td>
+          <td data-label="Stage"><span class="badge badge--neutral"><%= format.humaniseEnum(application.stage) %></span></td>
+          <td data-label="Outcome"><%= format.humaniseEnum(application.outcome) %></td>
+          <td data-label="Deadline"><%= format.formatDate(application.applicationDeadline) %></td>
+          <td data-label="Actions" class="table__actions">
             <a class="link-button" href="/admin/applications/<%= application.id %>">Open</a>
           </td>
         </tr>

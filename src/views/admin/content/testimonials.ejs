@@ -12,15 +12,15 @@
     <tbody>
       <% testimonials.forEach(function (testimonial) { %>
         <tr>
-          <td>
+          <td data-label="Author">
             <%= testimonial.authorName %>
             <% if (testimonial.authorRole) { %><small class="table__hint"><%= testimonial.authorRole %></small><% } %>
           </td>
-          <td><%= format.humaniseEnum(testimonial.source) %></td>
-          <td><%= format.truncate(testimonial.quote, 90) %></td>
-          <td><%= format.humaniseEnum(testimonial.status) %></td>
-          <td><%= testimonial.isFeatured ? 'Yes' : 'No' %></td>
-          <td class="table__actions"><a class="link-button" href="/admin/content/testimonials/<%= testimonial.id %>/edit">Edit</a></td>
+          <td data-label="Source"><%= format.humaniseEnum(testimonial.source) %></td>
+          <td data-label="Quote"><%= format.truncate(testimonial.quote, 90) %></td>
+          <td data-label="Status"><%= format.humaniseEnum(testimonial.status) %></td>
+          <td data-label="Featured"><%= testimonial.isFeatured ? 'Yes' : 'No' %></td>
+          <td data-label="Actions" class="table__actions"><a class="link-button" href="/admin/content/testimonials/<%= testimonial.id %>/edit">Edit</a></td>
         </tr>
       <% }) %>
     </tbody>

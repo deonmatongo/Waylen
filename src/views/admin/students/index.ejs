@@ -50,19 +50,19 @@
     <tbody>
       <% results.items.forEach(function (student) { %>
         <tr>
-          <td>
+          <td data-label="Student">
             <a href="/admin/students/<%= student.id %>"><%= student.user.fullName %></a>
             <small class="table__hint"><%= student.user.email %></small>
           </td>
-          <td><code><%= student.reference %></code></td>
-          <td><%= student.countryOfOrigin ? student.countryOfOrigin.name : '—' %></td>
-          <td><span class="badge badge--neutral"><%= format.humaniseEnum(student.currentStage) %></span></td>
-          <td>
+          <td data-label="Reference"><code><%= student.reference %></code></td>
+          <td data-label="Origin"><%= student.countryOfOrigin ? student.countryOfOrigin.name : '—' %></td>
+          <td data-label="Stage"><span class="badge badge--neutral"><%= format.humaniseEnum(student.currentStage) %></span></td>
+          <td data-label="Counsellor">
             <% if (student.assignedCounsellor) { %><%= student.assignedCounsellor.fullName %><% } else { %><span class="table__hint">Unassigned</span><% } %>
           </td>
-          <td><%= student._count.documents %></td>
-          <td><%= format.formatDate(student.createdAt) %></td>
-          <td class="table__actions">
+          <td data-label="Docs"><%= student._count.documents %></td>
+          <td data-label="Registered"><%= format.formatDate(student.createdAt) %></td>
+          <td data-label="Actions" class="table__actions">
             <a class="link-button" href="/admin/students/<%= student.id %>">Open</a>
           </td>
         </tr>

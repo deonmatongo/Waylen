@@ -38,8 +38,8 @@
   <tbody>
     <% results.items.forEach(function (entry) { %>
       <tr>
-        <td><%= format.formatDateTime(entry.createdAt) %></td>
-        <td>
+        <td data-label="When"><%= format.formatDateTime(entry.createdAt) %></td>
+        <td data-label="Actor">
           <% if (entry.actor) { %>
             <%= entry.actor.fullName %>
             <small class="table__hint"><%= format.humaniseEnum(entry.actor.role) %></small>
@@ -47,17 +47,17 @@
             System
           <% } %>
         </td>
-        <td><%= format.humaniseEnum(entry.action) %></td>
-        <td>
+        <td data-label="Action"><%= format.humaniseEnum(entry.action) %></td>
+        <td data-label="Entity">
           <%= entry.entity %>
           <% if (entry.entityId) { %><small class="table__hint"><%= entry.entityId %></small><% } %>
         </td>
-        <td>
+        <td data-label="Changes">
           <% if (entry.changes) { %>
             <pre class="table__json"><code><%= JSON.stringify(entry.changes, null, 1) %></code></pre>
           <% } else { %>—<% } %>
         </td>
-        <td><%= entry.ipAddress || '—' %></td>
+        <td data-label="IP"><%= entry.ipAddress || '—' %></td>
       </tr>
     <% }) %>
   </tbody>

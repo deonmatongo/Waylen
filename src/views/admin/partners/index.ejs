@@ -45,18 +45,18 @@
     <tbody>
       <% partners.forEach(function (partner) { %>
         <tr>
-          <td><a href="/admin/partners/<%= partner.id %>"><%= partner.name %></a></td>
-          <td><%= categoryLabels[partner.category] %></td>
-          <td><%= partner.countries.map(function (c) { return c.name; }).join(', ') || '—' %></td>
-          <td>
+          <td data-label="Partner"><a href="/admin/partners/<%= partner.id %>"><%= partner.name %></a></td>
+          <td data-label="Category"><%= categoryLabels[partner.category] %></td>
+          <td data-label="Coverage"><%= partner.countries.map(function (c) { return c.name; }).join(', ') || '—' %></td>
+          <td data-label="Status">
             <span class="badge badge--<%= partner.status === 'ACTIVE' ? 'positive' : 'neutral' %>">
               <%= format.humaniseEnum(partner.status) %>
             </span>
           </td>
-          <td><%= partner.vettedAt ? format.formatDate(partner.vettedAt) : 'Not yet' %></td>
-          <td><%= partner.isPubliclyListed ? 'Listed' : 'Hidden' %></td>
-          <td><%= partner._count.referrals %></td>
-          <td class="table__actions">
+          <td data-label="Vetted"><%= partner.vettedAt ? format.formatDate(partner.vettedAt) : 'Not yet' %></td>
+          <td data-label="Public"><%= partner.isPubliclyListed ? 'Listed' : 'Hidden' %></td>
+          <td data-label="Referrals"><%= partner._count.referrals %></td>
+          <td data-label="Actions" class="table__actions">
             <a class="link-button" href="/admin/partners/<%= partner.id %>/edit">Edit</a>
           </td>
         </tr>

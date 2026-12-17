@@ -42,21 +42,21 @@
     <tbody>
       <% referrals.items.forEach(function (referral) { %>
         <tr>
-          <td>
+          <td data-label="Student">
             <a href="/admin/students/<%= referral.studentProfile.id %>">
               <%= referral.studentProfile.user.fullName %>
             </a>
           </td>
-          <td><%= referral.partner.name %></td>
-          <td><%= referral.sourceContext || '—' %></td>
-          <td><%= format.humaniseEnum(referral.status) %></td>
-          <td><%= format.formatDate(referral.createdAt) %></td>
-          <td>
+          <td data-label="Partner"><%= referral.partner.name %></td>
+          <td data-label="Source"><%= referral.sourceContext || '—' %></td>
+          <td data-label="Status"><%= format.humaniseEnum(referral.status) %></td>
+          <td data-label="Created"><%= format.formatDate(referral.createdAt) %></td>
+          <td data-label="Commission">
             <%= referral.commissionAmountMinor
                   ? format.formatMoney(referral.commissionAmountMinor, referral.commissionCurrency || format.DEFAULT_CURRENCY)
                   : '—' %>
           </td>
-          <td class="table__actions">
+          <td data-label="Actions" class="table__actions">
             <form method="post" action="/admin/referrals/<%= referral.id %>/status" class="inline-form">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <select class="field__select field__select--inline" name="status" aria-label="Update status">

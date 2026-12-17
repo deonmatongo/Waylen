@@ -21,21 +21,21 @@
     <tbody>
       <% invoices.forEach(function (invoice) { %>
         <tr>
-          <td><code><%= invoice.number %></code></td>
-          <td>
+          <td data-label="Number"><code><%= invoice.number %></code></td>
+          <td data-label="Student">
             <a href="/admin/students/<%= invoice.studentProfile.id %>">
               <%= invoice.studentProfile.user.fullName %>
             </a>
           </td>
-          <td><%= format.formatMoney(invoice.totalMinor, invoice.currency) %></td>
-          <td><%= format.formatMoney(invoice.paidMinor, invoice.currency) %></td>
-          <td>
+          <td data-label="Total"><%= format.formatMoney(invoice.totalMinor, invoice.currency) %></td>
+          <td data-label="Paid"><%= format.formatMoney(invoice.paidMinor, invoice.currency) %></td>
+          <td data-label="Status">
             <span class="badge badge--<%= invoice.status === 'PAID' ? 'positive' : invoice.status === 'OVERDUE' ? 'negative' : 'neutral' %>">
               <%= format.humaniseEnum(invoice.status) %>
             </span>
           </td>
-          <td><%= format.formatDate(invoice.dueAt) %></td>
-          <td class="table__actions">
+          <td data-label="Due"><%= format.formatDate(invoice.dueAt) %></td>
+          <td data-label="Actions" class="table__actions">
             <a class="link-button" href="/admin/invoices/<%= invoice.id %>">Open</a>
           </td>
         </tr>

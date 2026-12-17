@@ -16,17 +16,17 @@
     <tbody>
       <% resources.forEach(function (resource) { %>
         <tr>
-          <td><%= resource.title %><small class="table__hint">/<%= resource.slug %></small></td>
-          <td><%= format.humaniseEnum(resource.type) %></td>
-          <td>
+          <td data-label="Title"><%= resource.title %><small class="table__hint">/<%= resource.slug %></small></td>
+          <td data-label="Type"><%= format.humaniseEnum(resource.type) %></td>
+          <td data-label="Status">
             <span class="badge badge--<%= resource.status === 'PUBLISHED' ? 'positive' : 'neutral' %>">
               <%= format.humaniseEnum(resource.status) %>
             </span>
           </td>
-          <td><%= resource.requiresAuth ? 'Portal only' : 'Public' %></td>
-          <td><%= resource.viewCount %></td>
-          <td><%= format.formatDate(resource.publishedAt) %></td>
-          <td class="table__actions">
+          <td data-label="Access"><%= resource.requiresAuth ? 'Portal only' : 'Public' %></td>
+          <td data-label="Views"><%= resource.viewCount %></td>
+          <td data-label="Published"><%= format.formatDate(resource.publishedAt) %></td>
+          <td data-label="Actions" class="table__actions">
             <a class="link-button" href="/admin/content/resources/<%= resource.id %>/edit">Edit</a>
           </td>
         </tr>
