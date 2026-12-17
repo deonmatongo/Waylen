@@ -18,6 +18,7 @@ import { auditService } from './audit.service.js';
 import { storageService } from './storage.service.js';
 import { computeGatewayLedgerUpdate, type GatewayOutcome } from './payments/ledger.js';
 import { refundGatewayPayment } from './payments/gateway.service.js';
+import { ACTIVE_CHECKOUT_WINDOW_MS } from './payments/types.js';
 
 export interface LineItemInput {
   description: string;
@@ -55,8 +56,16 @@ export function receiptNumber(invoiceNumberValue: string, paymentId: string): st
 /** failureReason stamped on a gateway checkout nobody completed — see expireStalePendingPayments. */
 const ABANDONED_REASON = 'Checkout abandoned — expired without a gateway confirmation.';
 const INVOICE_NUMBER_ATTEMPTS = 3;
-/** A gateway checkout this young is assumed to still be open in the student's browser. */
-const ACTIVE_CHECKOUT_WINDOW_MS = 60 * 60 * 1000;
+/**
+ * How long the "opening a checkout" lease on an invoice lasts. It only has
+ * to cover the gateway call plus the Payment insert; it is released as soon
+ * as those finish, and expires on its own if the process dies mid-way.
+ */
+const CHECKOUT_CLAIM_MS = 2 * 60 * 1000;
+/** Bounded retries for the optimistic compare-and-set on Payment.refundedMinor. */
+const REFUND_CAS_ATTEMPTS = 3;
+/** Dispute states after which the gateway sends no further updates. */
+const TERMINAL_DISPUTE_STATUSES = new Set(['won', 'lost', 'warning_closed', 'prevented']);
 const POLICY_NUMBER_PATTERN = /WYL-INS-[A-Z0-9]{6}/;
 
 function isUniqueViolation(err: unknown): boolean {
@@ -120,13 +129,8 @@ async function syncInsuranceForInvoice(invoiceId: string, to: 'ACTIVE' | 'CANCEL
   }
 }
 
-/** An overpay is money we cannot silently absorb — tell every active admin. */
-async function notifyStaffOfOverpayment(details: {
-  invoiceNumber: string;
-  invoiceId: string;
-  overpaidMinor: number;
-  currency: string;
-}): Promise<void> {
+/** Tells every active admin about a money event that needs a human. Never throws. */
+async function notifyStaff(details: { invoiceId: string; title: string; body: string }): Promise<void> {
   try {
     const staff = await prisma.user.findMany({
       where: { role: { in: ['ADMIN_STAFF', 'SUPER_ADMIN'] }, status: 'ACTIVE' },
@@ -137,15 +141,94 @@ async function notifyStaffOfOverpayment(details: {
         notificationService.dispatch({
           userId: member.id,
           event: 'payment.received',
-          title: `Overpayment on invoice ${details.invoiceNumber}`,
-          body: `A gateway payment exceeded the invoice total by ${details.overpaidMinor} minor units (${details.currency}). Review and refund the excess.`,
+          title: details.title,
+          body: details.body,
           actionUrl: `/admin/invoices/${details.invoiceId}`,
         }),
       ),
     );
   } catch (err) {
-    logger.error({ err, invoiceId: details.invoiceId }, 'Failed to notify staff of overpayment');
+    logger.error({ err, invoiceId: details.invoiceId }, 'Failed to notify staff');
   }
+}
+
+/** An overpay is money we cannot silently absorb — tell every active admin. */
+async function notifyStaffOfOverpayment(details: {
+  invoiceNumber: string;
+  invoiceId: string;
+  overpaidMinor: number;
+  currency: string;
+}): Promise<void> {
+  await notifyStaff({
+    invoiceId: details.invoiceId,
+    title: `Overpayment on invoice ${details.invoiceNumber}`,
+    body: `A gateway payment exceeded the invoice total by ${details.overpaidMinor} minor units (${details.currency}). Review and refund the excess.`,
+  });
+}
+
+type RecomputableInvoiceStatus = Extract<InvoiceStatus, 'SENT' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'REFUNDED'>;
+const RECOMPUTABLE_STATUSES: InvoiceStatus[] = ['SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'REFUNDED'];
+
+/**
+ * Pure status rule for an issued invoice given what still stands against it.
+ * `anyRefund` separates "nothing paid yet" (SENT/OVERDUE) from "everything
+ * paid was given back" (REFUNDED).
+ */
+export function deriveInvoiceStatus(input: {
+  totalMinor: number;
+  stillPaidMinor: number;
+  anyRefund: boolean;
+  pastDue: boolean;
+}): { paidMinor: number; status: RecomputableInvoiceStatus } {
+  const paidMinor = Math.min(input.totalMinor, Math.max(0, input.stillPaidMinor));
+  if (paidMinor >= input.totalMinor) return { paidMinor, status: 'PAID' };
+  if (paidMinor === 0 && input.anyRefund) return { paidMinor, status: 'REFUNDED' };
+  if (input.pastDue) return { paidMinor, status: 'OVERDUE' };
+  return { paidMinor, status: paidMinor === 0 ? 'SENT' : 'PARTIALLY_PAID' };
+}
+
+/**
+ * Recomputes an invoice's paidMinor/status from its payments, net of
+ * refunds and chargebacks. Idempotent and derived only from Payment rows,
+ * so it is the self-healing step every refund path ends with — including a
+ * refund whose process died between the gateway call and the invoice
+ * update. DRAFT/VOID invoices are never touched. Writes only on a change.
+ */
+async function recomputeInvoiceBalance(
+  tx: Prisma.TransactionClient,
+  invoiceId: string,
+): Promise<{ paidMinor: number; status: InvoiceStatus; changed: boolean }> {
+  const invoice = await tx.invoice.findUniqueOrThrow({
+    where: { id: invoiceId },
+    select: { totalMinor: true, paidMinor: true, status: true, dueAt: true },
+  });
+  if (!RECOMPUTABLE_STATUSES.includes(invoice.status)) {
+    return { paidMinor: invoice.paidMinor, status: invoice.status, changed: false };
+  }
+
+  // What still stands: successful payments net of anything refunded from them.
+  const remaining = await tx.payment.aggregate({
+    where: { invoiceId, status: 'SUCCEEDED' },
+    _sum: { amountMinor: true, refundedMinor: true },
+  });
+  const refundedPayments = await tx.payment.count({
+    where: { invoiceId, OR: [{ status: 'REFUNDED' }, { refundedMinor: { gt: 0 } }] },
+  });
+  const { paidMinor, status } = deriveInvoiceStatus({
+    totalMinor: invoice.totalMinor,
+    stillPaidMinor: (remaining._sum.amountMinor ?? 0) - (remaining._sum.refundedMinor ?? 0),
+    anyRefund: refundedPayments > 0,
+    pastDue: invoice.dueAt !== null && invoice.dueAt < new Date(),
+  });
+
+  const changed = paidMinor !== invoice.paidMinor || status !== invoice.status;
+  if (changed) {
+    await tx.invoice.update({
+      where: { id: invoiceId },
+      data: { paidMinor, status, ...(status === 'PAID' ? {} : { paidAt: null }) },
+    });
+  }
+  return { paidMinor, status, changed };
 }
 
 export const billingService = {
@@ -937,6 +1020,36 @@ export const billingService = {
   },
 
   /**
+   * Takes a short per-invoice lease before a gateway checkout is opened.
+   * `updateMany` with the expiry in the WHERE is an atomic compare-and-set,
+   * so of two concurrent "Pay now" requests (a double click) exactly one
+   * gets the lease; the other is told a payment is already in progress.
+   * Returns the lease token to pass to `releaseCheckout`, or null.
+   */
+  async claimCheckout(invoiceId: string): Promise<Date | null> {
+    const now = new Date();
+    const until = new Date(now.getTime() + CHECKOUT_CLAIM_MS);
+    const claimed = await prisma.invoice.updateMany({
+      where: { id: invoiceId, OR: [{ checkoutClaimedUntil: null }, { checkoutClaimedUntil: { lt: now } }] },
+      data: { checkoutClaimedUntil: until },
+    });
+    return claimed.count === 1 ? until : null;
+  },
+
+  /** Releases a lease from `claimCheckout` — only if it is still ours. Never throws. */
+  async releaseCheckout(invoiceId: string, token: Date): Promise<void> {
+    try {
+      await prisma.invoice.updateMany({
+        where: { id: invoiceId, checkoutClaimedUntil: token },
+        data: { checkoutClaimedUntil: null },
+      });
+    } catch (err) {
+      // Harmless: the lease expires on its own after CHECKOUT_CLAIM_MS.
+      logger.warn({ err, invoiceId }, 'Failed to release checkout claim');
+    }
+  },
+
+  /**
    * Fails gateway checkouts nobody completed so they stop cluttering the
    * invoice. Proof-of-payment rows (no `provider`) wait on staff review and
    * are never touched. A late success webhook can still reopen one — see
@@ -1032,37 +1145,26 @@ export const billingService = {
         idempotencyKey: `refund-${payment.id}-${payment.refundedMinor}-${refundMinor}`,
       }));
     } catch (err) {
-      await prisma.payment.updateMany({
-        where: { id: payment.id },
-        data: { status: 'SUCCEEDED', refundedMinor: { decrement: refundMinor } },
+      // Undo only our own claim: compare-and-set on the value we wrote. If a
+      // gateway refund webhook has moved refundedMinor since, that value is
+      // the gateway's truth and must not be decremented away.
+      const rolledBack = await prisma.payment.updateMany({
+        where: { id: payment.id, refundedMinor: payment.refundedMinor + refundMinor },
+        data: { status: 'SUCCEEDED', refundedMinor: payment.refundedMinor },
       });
+      if (rolledBack.count !== 1) {
+        logger.error(
+          { paymentId: payment.id, refundMinor },
+          'Refund claim not rolled back — refundedMinor changed concurrently (gateway webhook); reconcile manually',
+        );
+      }
       throw err;
     }
 
-    const invoice = await prisma.$transaction(async (tx) => {
-      // What still stands: successful payments net of anything refunded from them.
-      const remaining = await tx.payment.aggregate({
-        where: { invoiceId: payment.invoice.id, status: 'SUCCEEDED' },
-        _sum: { amountMinor: true, refundedMinor: true },
-      });
-      const stillPaid = (remaining._sum.amountMinor ?? 0) - (remaining._sum.refundedMinor ?? 0);
-      const paidMinor = Math.min(payment.invoice.totalMinor, Math.max(0, stillPaid));
-      const pastDue = payment.invoice.dueAt !== null && payment.invoice.dueAt < new Date();
-      const status: InvoiceStatus =
-        paidMinor === 0
-          ? 'REFUNDED'
-          : paidMinor < payment.invoice.totalMinor
-            ? pastDue
-              ? 'OVERDUE'
-              : 'PARTIALLY_PAID'
-            : 'PAID';
-
-      await tx.invoice.update({
-        where: { id: payment.invoice.id },
-        data: { paidMinor, status, ...(status === 'PAID' ? {} : { paidAt: null }) },
-      });
-      return { paidMinor, status };
-    });
+    // If the process dies here the gateway's own refund webhook (Stripe
+    // charge.refunded → applyGatewayRefund) or reconcileInvoiceBalances
+    // recomputes the invoice from the claimed refundedMinor.
+    const invoice = await prisma.$transaction((tx) => recomputeInvoiceBalance(tx, payment.invoice.id));
 
     await auditService.record({
       actorId,
@@ -1092,6 +1194,323 @@ export const billingService = {
 
     logger.info({ paymentId: payment.id, refundMinor, full, actorId }, 'Payment refunded');
     return { refundedMinor: refundMinor, full, invoiceStatus: invoice.status };
+  },
+
+  /**
+   * Applies a refund the gateway reports (Stripe `charge.refunded`) — made in
+   * the gateway dashboard, or the echo of one issued in-app.
+   *
+   * `gatewayRefundedMinor` is the gateway's CUMULATIVE refunded amount for
+   * the charge, so the update is "raise refundedMinor to this", never "add
+   * this": a replayed or out-of-order event, or the echo of an in-app refund
+   * (which claims refundedMinor before calling the gateway), finds nothing
+   * new and changes nothing. refundedMinor is never lowered here.
+   *
+   * The invoice is recomputed from payments on every delivery, which is what
+   * heals an in-app refund whose process died before its invoice update.
+   */
+  async applyGatewayRefund(input: { providerReference: string; gatewayRefundedMinor: number }) {
+    if (!Number.isInteger(input.gatewayRefundedMinor) || input.gatewayRefundedMinor < 0) {
+      logger.error({ ...input }, 'Gateway refund webhook carried an invalid amount — ignored');
+      return { applied: false as const };
+    }
+
+    const payment = await prisma.payment.findUnique({
+      where: { providerReference: input.providerReference },
+      select: {
+        id: true,
+        status: true,
+        amountMinor: true,
+        refundedMinor: true,
+        chargebackMinor: true,
+        currency: true,
+        invoice: {
+          select: { id: true, number: true, studentProfileId: true, studentProfile: { select: { userId: true } } },
+        },
+      },
+    });
+    if (!payment) {
+      logger.warn({ providerReference: input.providerReference }, 'Refund webhook for unknown payment reference');
+      return { applied: false as const };
+    }
+    if (payment.status !== 'SUCCEEDED' && payment.status !== 'REFUNDED') {
+      // A refund on a payment we never settled (e.g. one flagged for an
+      // amount mismatch) — the books never counted it, so there is nothing
+      // to reverse, but a human must look.
+      logger.error(
+        { paymentId: payment.id, status: payment.status, gatewayRefundedMinor: input.gatewayRefundedMinor },
+        'Gateway refund on a payment that is not settled — not applied, needs review',
+      );
+      await notifyStaff({
+        invoiceId: payment.invoice.id,
+        title: `Refund on unsettled payment — invoice ${payment.invoice.number}`,
+        body: `The payment gateway reports a refund on a payment this platform never marked as paid (status ${payment.status}). Review it.`,
+      });
+      return { applied: false as const };
+    }
+
+    let current = { refundedMinor: payment.refundedMinor, chargebackMinor: payment.chargebackMinor };
+    let appliedMinor = 0;
+    let target = current.refundedMinor;
+    for (let attempt = 1; attempt <= REFUND_CAS_ATTEMPTS; attempt++) {
+      // The gateway's figure excludes chargebacks; our refundedMinor includes them.
+      target = Math.min(payment.amountMinor, input.gatewayRefundedMinor + current.chargebackMinor);
+      if (target <= current.refundedMinor) break;
+
+      const claimed = await prisma.payment.updateMany({
+        where: { id: payment.id, refundedMinor: current.refundedMinor, chargebackMinor: current.chargebackMinor },
+        data: { refundedMinor: target, ...(target >= payment.amountMinor ? { status: 'REFUNDED' as const } : {}) },
+      });
+      if (claimed.count === 1) {
+        appliedMinor = target - current.refundedMinor;
+        break;
+      }
+      if (attempt === REFUND_CAS_ATTEMPTS) {
+        // Throwing makes the webhook non-2xx, so the gateway redelivers.
+        throw new Error('Refund webhook lost the refundedMinor compare-and-set repeatedly — retry');
+      }
+      current = await prisma.payment.findUniqueOrThrow({
+        where: { id: payment.id },
+        select: { refundedMinor: true, chargebackMinor: true },
+      });
+    }
+
+    const invoice = await prisma.$transaction((tx) => recomputeInvoiceBalance(tx, payment.invoice.id));
+
+    if (appliedMinor === 0) {
+      if (invoice.changed) {
+        logger.warn(
+          { paymentId: payment.id, invoiceId: payment.invoice.id, invoiceStatus: invoice.status },
+          'Invoice balance healed from payments on refund webhook (interrupted in-app refund?)',
+        );
+        await auditService.record({
+          actorId: null,
+          action: 'UPDATE',
+          entity: 'Invoice',
+          entityId: payment.invoice.id,
+          studentProfileId: payment.invoice.studentProfileId,
+          changes: { reconciled: { paidMinor: invoice.paidMinor, status: invoice.status }, source: 'gateway_refund_webhook' },
+        });
+        if (invoice.status !== 'PAID') await syncInsuranceForInvoice(payment.invoice.id, 'CANCELLED');
+      } else {
+        logger.info({ paymentId: payment.id }, 'Refund webhook already reflected — idempotent no-op');
+      }
+      return { applied: false as const, invoiceStatus: invoice.status, healed: invoice.changed };
+    }
+
+    // A refund the platform did not initiate — made in the gateway dashboard.
+    await auditService.record({
+      actorId: null,
+      action: 'UPDATE',
+      entity: 'Payment',
+      entityId: payment.id,
+      studentProfileId: payment.invoice.studentProfileId,
+      changes: {
+        refundedMinor: appliedMinor,
+        totalRefundedMinor: target,
+        source: 'gateway_refund_webhook',
+        invoiceStatus: invoice.status,
+      },
+    });
+    if (invoice.status !== 'PAID') await syncInsuranceForInvoice(payment.invoice.id, 'CANCELLED');
+
+    await notificationService.dispatch({
+      userId: payment.invoice.studentProfile.userId,
+      event: 'payment.received',
+      title: 'A refund has been issued',
+      body: `We have refunded ${formatMoney(appliedMinor, payment.currency)} to your original payment method. It can take a few days to appear.`,
+      actionUrl: `/portal/invoices/${payment.invoice.id}`,
+    });
+    await notifyStaff({
+      invoiceId: payment.invoice.id,
+      title: `Refund made outside the platform — invoice ${payment.invoice.number}`,
+      body: `The payment gateway reports a refund of ${formatMoney(appliedMinor, payment.currency)} that was not issued from this platform. The invoice is now ${invoice.status}.`,
+    });
+
+    logger.info({ paymentId: payment.id, appliedMinor, totalRefundedMinor: target }, 'Gateway refund applied');
+    return { applied: true as const, refundedMinor: appliedMinor, invoiceStatus: invoice.status };
+  },
+
+  /**
+   * Records a chargeback (Stripe `charge.dispute.*`) against the payment and
+   * tells the admins. Only a LOST dispute moves money in the books: the
+   * disputed amount is booked as a chargeback (counted in refundedMinor, so it
+   * also cannot be refunded a second time in-app) and the invoice is
+   * recomputed — exactly like a refund. Opening a dispute or winning it
+   * leaves the balance alone.
+   *
+   * Idempotent: every write is a compare-and-set on the dispute state it
+   * read, so a replay finds the state already applied and does nothing, and
+   * a late `created` cannot overwrite a closed dispute's outcome.
+   */
+  async applyGatewayDispute(input: {
+    providerReference: string;
+    disputeReference: string;
+    /** Stripe dispute status: warning_needs_response, needs_response, under_review, won, lost, ... */
+    disputeStatus: string;
+    /** Disputed amount, minor units. */
+    amountMinor: number;
+  }) {
+    const payment = await prisma.payment.findUnique({
+      where: { providerReference: input.providerReference },
+      select: {
+        id: true,
+        status: true,
+        amountMinor: true,
+        refundedMinor: true,
+        chargebackMinor: true,
+        currency: true,
+        disputeStatus: true,
+        disputeReference: true,
+        invoice: { select: { id: true, number: true, studentProfileId: true } },
+      },
+    });
+    if (!payment) {
+      logger.warn({ providerReference: input.providerReference }, 'Dispute webhook for unknown payment reference');
+      return { applied: false as const };
+    }
+
+    let current = payment;
+    for (let attempt = 1; ; attempt++) {
+      const sameDispute = current.disputeReference === input.disputeReference;
+      if (sameDispute && current.disputeStatus === input.disputeStatus) {
+        logger.info({ paymentId: payment.id, disputeStatus: input.disputeStatus }, 'Dispute webhook replay — no-op');
+        return { applied: false as const };
+      }
+      if (sameDispute && current.disputeStatus && TERMINAL_DISPUTE_STATUSES.has(current.disputeStatus)) {
+        logger.info(
+          { paymentId: payment.id, have: current.disputeStatus, got: input.disputeStatus },
+          'Dispute webhook arrived after the dispute closed — ignored',
+        );
+        return { applied: false as const };
+      }
+
+      const lost = input.disputeStatus === 'lost';
+      const settled = current.status === 'SUCCEEDED' || current.status === 'REFUNDED';
+      // Only money the books counted can be charged back out of them.
+      const chargebackMinor =
+        lost && settled
+          ? Math.max(0, Math.min(input.amountMinor, payment.amountMinor - current.refundedMinor))
+          : 0;
+      const refundedMinor = current.refundedMinor + chargebackMinor;
+
+      const claimed = await prisma.payment.updateMany({
+        where: {
+          id: payment.id,
+          disputeStatus: current.disputeStatus,
+          disputeReference: current.disputeReference,
+          refundedMinor: current.refundedMinor,
+        },
+        data: {
+          disputeStatus: input.disputeStatus,
+          disputeReference: input.disputeReference,
+          ...(chargebackMinor > 0
+            ? {
+                refundedMinor,
+                chargebackMinor: current.chargebackMinor + chargebackMinor,
+                ...(refundedMinor >= payment.amountMinor ? { status: 'REFUNDED' as const } : {}),
+              }
+            : {}),
+        },
+      });
+
+      if (claimed.count === 1) {
+        const invoice =
+          chargebackMinor > 0
+            ? await prisma.$transaction((tx) => recomputeInvoiceBalance(tx, payment.invoice.id))
+            : null;
+
+        await auditService.record({
+          actorId: null,
+          action: 'UPDATE',
+          entity: 'Payment',
+          entityId: payment.id,
+          studentProfileId: payment.invoice.studentProfileId,
+          changes: {
+            dispute: { from: current.disputeStatus, to: input.disputeStatus },
+            disputeReference: input.disputeReference,
+            disputedMinor: input.amountMinor,
+            ...(chargebackMinor > 0 ? { chargebackMinor, invoiceStatus: invoice?.status } : {}),
+          },
+        });
+        if (invoice && invoice.status !== 'PAID') await syncInsuranceForInvoice(payment.invoice.id, 'CANCELLED');
+
+        const amount = formatMoney(input.amountMinor, payment.currency);
+        await notifyStaff({
+          invoiceId: payment.invoice.id,
+          title:
+            input.disputeStatus === 'won'
+              ? `Dispute won — invoice ${payment.invoice.number}`
+              : lost
+                ? `Dispute lost — invoice ${payment.invoice.number}`
+                : `Payment disputed — invoice ${payment.invoice.number}`,
+          body: lost
+            ? `The cardholder's chargeback of ${amount} was upheld. It has been booked against the invoice, which is now ${invoice?.status ?? 'unchanged'}.`
+            : input.disputeStatus === 'won'
+              ? `The chargeback of ${amount} was resolved in our favour. No change to the invoice.`
+              : `The cardholder has disputed ${amount} (status: ${input.disputeStatus}). Respond in the payment gateway dashboard before the deadline.`,
+        });
+
+        logger.warn(
+          { paymentId: payment.id, disputeStatus: input.disputeStatus, chargebackMinor },
+          'Payment dispute recorded',
+        );
+        return { applied: true as const, chargebackMinor, invoiceStatus: invoice?.status };
+      }
+
+      if (attempt >= REFUND_CAS_ATTEMPTS) {
+        throw new Error('Dispute webhook lost the payment compare-and-set repeatedly — retry');
+      }
+      current = await prisma.payment.findUniqueOrThrow({
+        where: { id: payment.id },
+        select: {
+          id: true,
+          status: true,
+          amountMinor: true,
+          refundedMinor: true,
+          chargebackMinor: true,
+          currency: true,
+          disputeStatus: true,
+          disputeReference: true,
+          invoice: { select: { id: true, number: true, studentProfileId: true } },
+        },
+      });
+    }
+  },
+
+  /**
+   * Self-healing sweep: recomputes paidMinor/status for invoices whose
+   * payments carry refunds, so an in-app refund interrupted after the
+   * gateway call (refundedMinor claimed, invoice never updated) is
+   * corrected even for gateways without a refund webhook. Idempotent —
+   * writes only invoices that have drifted. Returns how many were healed.
+   */
+  async reconcileInvoiceBalances(options: { sinceDays?: number; limit?: number } = {}): Promise<number> {
+    const since = new Date(Date.now() - (options.sinceDays ?? 7) * 86_400_000);
+    const invoices = await prisma.invoice.findMany({
+      where: {
+        status: { in: RECOMPUTABLE_STATUSES },
+        payments: { some: { refundedMinor: { gt: 0 }, updatedAt: { gte: since } } },
+      },
+      select: { id: true },
+      take: options.limit ?? 200,
+    });
+
+    let healed = 0;
+    for (const { id } of invoices) {
+      const result = await prisma.$transaction((tx) => recomputeInvoiceBalance(tx, id));
+      if (result.changed) {
+        healed++;
+        logger.warn({ invoiceId: id, ...result }, 'Invoice balance reconciled from payments');
+        if (result.status !== 'PAID') await syncInsuranceForInvoice(id, 'CANCELLED');
+      }
+    }
+    return healed;
+  },
+
+  /** Recomputes a single invoice's balance from its payments (admin "reconcile"). */
+  async reconcileInvoiceBalance(invoiceId: string) {
+    return prisma.$transaction((tx) => recomputeInvoiceBalance(tx, invoiceId));
   },
 
   /** Marks a draft invoice SENT and notifies the student it is ready. */

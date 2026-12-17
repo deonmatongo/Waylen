@@ -57,8 +57,12 @@ vi.mock('../../src/config/database.js', () => {
           },
         }),
       ),
+      count: vi.fn(() =>
+        Promise.resolve(state.payment.status === 'REFUNDED' || state.payment.refundedMinor > 0 ? 1 : 0),
+      ),
     },
     invoice: {
+      findUniqueOrThrow: vi.fn(() => Promise.resolve({ ...state.invoice })),
       update: vi.fn(({ data }: { data: { paidMinor: number; status: string } }) => {
         Object.assign(state.invoice, data);
         return Promise.resolve();
@@ -88,15 +92,17 @@ vi.mock('../../src/config/database.js', () => {
             data,
           }: {
             where: { status?: string; refundedMinor?: number };
-            data: { status?: string; refundedMinor?: { increment?: number; decrement?: number } };
+            data: { status?: string; refundedMinor?: number | { increment?: number; decrement?: number } };
           }) => {
             if (where.status && where.status !== state.payment.status) return Promise.resolve({ count: 0 });
             if (where.refundedMinor !== undefined && where.refundedMinor !== state.payment.refundedMinor) {
               return Promise.resolve({ count: 0 });
             }
             if (data.status) state.payment.status = data.status;
-            state.payment.refundedMinor +=
-              (data.refundedMinor?.increment ?? 0) - (data.refundedMinor?.decrement ?? 0);
+            if (typeof data.refundedMinor === 'number') state.payment.refundedMinor = data.refundedMinor;
+            else
+              state.payment.refundedMinor +=
+                (data.refundedMinor?.increment ?? 0) - (data.refundedMinor?.decrement ?? 0);
             return Promise.resolve({ count: 1 });
           },
         ),

@@ -6,7 +6,8 @@
  * an unauthenticated request claiming money has moved.
  *
  * Once verified, each handler looks the Payment up by `providerReference` and
- * hands off to `billingService.applyGatewayPaymentOutcome`, which is
+ * hands off to `billingService.applyGatewayPaymentOutcome` (or, for Stripe
+ * refunds/disputes, `applyGatewayRefund`/`applyGatewayDispute`), which are
  * idempotent — see `src/services/payments/ledger.ts` — so a redelivered
  * webhook (every one of these providers retries on anything but a 2xx) never
  * double-applies.
@@ -20,6 +21,19 @@ import { safeCompare } from '../../utils/crypto.js';
 import { billingService } from '../../services/billing.service.js';
 import { verifyPaystackTransaction } from '../../services/payments/paystack.client.js';
 import { verifyFlutterwaveTransaction } from '../../services/payments/flutterwave.client.js';
+import { findStripeCheckoutSessionId } from '../../services/payments/stripe.client.js';
+
+/**
+ * Refund and dispute events carry a Charge/Dispute, which only knows its
+ * PaymentIntent; our Payment is keyed by the Checkout Session id. Returns
+ * null for a charge this app did not create. Throws if Stripe is
+ * unreachable — the caller answers 503 so Stripe redelivers.
+ */
+async function sessionIdFor(paymentIntent: string | { id: string } | null): Promise<string | null> {
+  const id = typeof paymentIntent === 'string' ? paymentIntent : paymentIntent?.id;
+  if (!id) return null;
+  return findStripeCheckoutSessionId(id);
+}
 
 export async function stripe(req: Request, res: Response): Promise<void> {
   const signature = req.get('stripe-signature');
@@ -73,6 +87,52 @@ export async function stripe(req: Request, res: Response): Promise<void> {
       await billingService.applyGatewayPaymentOutcome({
         providerReference: session.id,
         outcome: 'FAILED',
+      });
+      break;
+    }
+    case 'charge.refunded': {
+      // Fires for every refund, including the echo of one issued in-app.
+      // `amount_refunded` is cumulative, which is what keeps this idempotent.
+      const charge = event.data.object;
+      let providerReference: string | null;
+      try {
+        providerReference = await sessionIdFor(charge.payment_intent);
+      } catch (err) {
+        logger.error({ err: err instanceof Error ? err.message : err, chargeId: charge.id }, 'Stripe session lookup failed');
+        res.status(503).json({ error: 'Lookup unavailable' });
+        return;
+      }
+      if (!providerReference) {
+        logger.info({ chargeId: charge.id }, 'Stripe refund for a charge not created by a checkout — ignored');
+        break;
+      }
+      await billingService.applyGatewayRefund({
+        providerReference,
+        gatewayRefundedMinor: charge.amount_refunded,
+      });
+      break;
+    }
+    case 'charge.dispute.created':
+    case 'charge.dispute.updated':
+    case 'charge.dispute.closed': {
+      const dispute = event.data.object;
+      let providerReference: string | null;
+      try {
+        providerReference = await sessionIdFor(dispute.payment_intent);
+      } catch (err) {
+        logger.error({ err: err instanceof Error ? err.message : err, disputeId: dispute.id }, 'Stripe session lookup failed');
+        res.status(503).json({ error: 'Lookup unavailable' });
+        return;
+      }
+      if (!providerReference) {
+        logger.warn({ disputeId: dispute.id }, 'Stripe dispute on a charge not created by a checkout — ignored');
+        break;
+      }
+      await billingService.applyGatewayDispute({
+        providerReference,
+        disputeReference: dispute.id,
+        disputeStatus: dispute.status,
+        amountMinor: dispute.amount,
       });
       break;
     }
