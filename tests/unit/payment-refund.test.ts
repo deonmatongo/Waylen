@@ -57,8 +57,12 @@ vi.mock('../../src/config/database.js', () => {
           },
         }),
       ),
+      count: vi.fn(() =>
+        Promise.resolve(state.payment.status === 'REFUNDED' || state.payment.refundedMinor > 0 ? 1 : 0),
+      ),
     },
     invoice: {
+      findUniqueOrThrow: vi.fn(() => Promise.resolve({ ...state.invoice })),
       update: vi.fn(({ data }: { data: { paidMinor: number; status: string } }) => {
         Object.assign(state.invoice, data);
         return Promise.resolve();
@@ -88,15 +92,17 @@ vi.mock('../../src/config/database.js', () => {
             data,
           }: {
             where: { status?: string; refundedMinor?: number };
-            data: { status?: string; refundedMinor?: { increment?: number; decrement?: number } };
+            data: { status?: string; refundedMinor?: number | { increment?: number; decrement?: number } };
           }) => {
             if (where.status && where.status !== state.payment.status) return Promise.resolve({ count: 0 });
             if (where.refundedMinor !== undefined && where.refundedMinor !== state.payment.refundedMinor) {
               return Promise.resolve({ count: 0 });
             }
             if (data.status) state.payment.status = data.status;
-            state.payment.refundedMinor +=
-              (data.refundedMinor?.increment ?? 0) - (data.refundedMinor?.decrement ?? 0);
+            if (typeof data.refundedMinor === 'number') state.payment.refundedMinor = data.refundedMinor;
+            else
+              state.payment.refundedMinor +=
+                (data.refundedMinor?.increment ?? 0) - (data.refundedMinor?.decrement ?? 0);
             return Promise.resolve({ count: 1 });
           },
         ),
@@ -232,6 +238,32 @@ describe('gateway refund clients', () => {
     expect(JSON.parse(init.body)).toMatchObject({ transaction: 'wyl_ps_1', amount: 1000 });
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(result.refundReference).toBe('77');
+  });
+
+  it('Paystack: a 5xx or network failure after the POST is an unknown outcome; a 4xx is definite', async () => {
+    const input = { providerReference: 'x', amountMinor: 1, currency: 'NGN', idempotencyKey: 'k' };
+    fetchMock.mockReturnValueOnce(Promise.resolve({ ok: false, status: 502 }));
+    expect(((await refundPaystackPayment(input).catch((e: unknown) => e)) as Error).name).toBe(
+      'RefundOutcomeUnknownError',
+    );
+    fetchMock.mockRejectedValueOnce(new Error('timeout'));
+    expect(((await refundPaystackPayment(input).catch((e: unknown) => e)) as Error).name).toBe(
+      'RefundOutcomeUnknownError',
+    );
+    fetchMock.mockReturnValueOnce(Promise.resolve({ ok: false, status: 400 }));
+    expect(((await refundPaystackPayment(input).catch((e: unknown) => e)) as Error).name).not.toBe(
+      'RefundOutcomeUnknownError',
+    );
+  });
+
+  it('Flutterwave: a timeout on the refund POST (after a good lookup) is an unknown outcome', async () => {
+    fetchMock
+      .mockReturnValueOnce(ok({ status: 'success', data: { id: 4242 } }))
+      .mockRejectedValueOnce(new Error('timeout'));
+    const err = await refundFlutterwavePayment({
+      providerReference: 'wyl_fw_1', amountMinor: 1, currency: 'GHS', idempotencyKey: 'k',
+    }).catch((e: unknown) => e);
+    expect((err as Error).name).toBe('RefundOutcomeUnknownError');
   });
 
   it('Paystack surfaces an API refusal as an error', async () => {

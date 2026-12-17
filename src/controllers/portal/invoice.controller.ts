@@ -4,10 +4,14 @@
 import type { Request, Response } from 'express';
 import { billingService } from '../../services/billing.service.js';
 import { storageService } from '../../services/storage.service.js';
-import { createCheckoutSession } from '../../services/payments/gateway.service.js';
+import { cancelCheckoutSession, createCheckoutSession } from '../../services/payments/gateway.service.js';
+import { logger } from '../../config/logger.js';
 import { findStudentByUserId } from '../../models/student.model.js';
 import { submitProofOfPaymentSchema } from '../../validators/billing.validator.js';
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
+
+const CHECKOUT_IN_PROGRESS =
+  'A card payment for this invoice is already in progress. If you have just paid, it is being confirmed — please check back shortly. Otherwise you can try again in about an hour.';
 
 export async function index(req: Request, res: Response): Promise<void> {
   const student = await findStudentByUserId(req.currentUser!.id);
@@ -75,55 +79,86 @@ export async function startPayment(req: Request, res: Response): Promise<void> {
   const student = await findStudentByUserId(req.currentUser!.id);
   if (!student) throw new NotFoundError('We could not find your student profile.');
 
-  const invoice = await billingService.findForStudent(req.params.id as string, student.id);
+  // Ownership check before the invoice row is touched at all.
+  const owned = await billingService.findForStudent(req.params.id as string, student.id);
 
-  if (!['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)) {
-    throw new ValidationError('This invoice is not open for payment.');
-  }
-
-  const outstandingMinor = invoice.totalMinor - invoice.paidMinor;
-  if (outstandingMinor <= 0) {
-    req.flash('info', 'This invoice is already paid in full.');
-    res.redirect(`/portal/invoices/${invoice.id}`);
+  // Check-then-create races on a double click: both requests would see "no
+  // active checkout" and each open a session the student could pay. The
+  // lease makes this section single-flight per invoice; the loser is sent
+  // back with the same "already in progress" message.
+  const claim = await billingService.claimCheckout(owned.id);
+  if (!claim) {
+    req.flash('info', CHECKOUT_IN_PROGRESS);
+    res.redirect(`/portal/invoices/${owned.id}`);
     return;
   }
 
-  // A second session while one is open lets the student pay the same balance
-  // twice. The hosted-page URL is not stored, so tell them to wait/check.
-  if (await billingService.hasActiveGatewayCheckout(invoice.id)) {
-    req.flash(
-      'info',
-      'A card payment for this invoice is already in progress. If you have just paid, it is being confirmed — please check back shortly. Otherwise you can try again in about an hour.',
-    );
-    res.redirect(`/portal/invoices/${invoice.id}`);
-    return;
+  let checkoutUrl: string;
+  try {
+    // Re-read under the lease — a payment may have landed since.
+    const invoice = await billingService.findForStudent(owned.id, student.id);
+
+    if (!['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)) {
+      throw new ValidationError('This invoice is not open for payment.');
+    }
+
+    const outstandingMinor = invoice.totalMinor - invoice.paidMinor;
+    if (outstandingMinor <= 0) {
+      req.flash('info', 'This invoice is already paid in full.');
+      res.redirect(`/portal/invoices/${invoice.id}`);
+      return;
+    }
+
+    // A second session while one is open lets the student pay the same balance
+    // twice. The hosted-page URL is not stored, so tell them to wait/check.
+    if (await billingService.hasActiveGatewayCheckout(invoice.id)) {
+      req.flash('info', CHECKOUT_IN_PROGRESS);
+      res.redirect(`/portal/invoices/${invoice.id}`);
+      return;
+    }
+
+    const session = await createCheckoutSession({
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.number,
+      amountMinor: outstandingMinor,
+      currency: invoice.currency,
+      studentEmail: req.currentUser!.email,
+      studentName: req.currentUser!.fullName,
+    });
+
+    if (!session) {
+      req.flash('info', 'Online card payment is not switched on yet. Please use the bank details on your invoice.');
+      res.redirect(`/portal/invoices/${invoice.id}`);
+      return;
+    }
+
+    try {
+      await billingService.createPendingGatewayPayment({
+        invoiceId: invoice.id,
+        method: session.method,
+        provider: session.provider,
+        providerReference: session.providerReference,
+        amountMinor: outstandingMinor,
+        currency: invoice.currency,
+      });
+    } catch (err) {
+      // The session exists but the books would not recognise a payment on
+      // it — close it before the student can pay it.
+      const cancelled = await cancelCheckoutSession(session);
+      logger.error(
+        { err, invoiceId: invoice.id, providerReference: session.providerReference, cancelled },
+        'Could not record a gateway checkout — session cancelled where the gateway allows it',
+      );
+      throw err;
+    }
+    checkoutUrl = session.checkoutUrl;
+  } finally {
+    // The PENDING Payment row now guards the invoice for the rest of the
+    // active-checkout window, so the short lease can go.
+    await billingService.releaseCheckout(owned.id, claim);
   }
 
-  const session = await createCheckoutSession({
-    invoiceId: invoice.id,
-    invoiceNumber: invoice.number,
-    amountMinor: outstandingMinor,
-    currency: invoice.currency,
-    studentEmail: req.currentUser!.email,
-    studentName: req.currentUser!.fullName,
-  });
-
-  if (!session) {
-    req.flash('info', 'Online card payment is not switched on yet. Please use the bank details on your invoice.');
-    res.redirect(`/portal/invoices/${req.params.id}`);
-    return;
-  }
-
-  await billingService.createPendingGatewayPayment({
-    invoiceId: invoice.id,
-    method: session.method,
-    provider: session.provider,
-    providerReference: session.providerReference,
-    amountMinor: outstandingMinor,
-    currency: invoice.currency,
-  });
-
-  res.redirect(session.checkoutUrl);
+  res.redirect(checkoutUrl);
 }
 
 export async function uploadProof(req: Request, res: Response): Promise<void> {

@@ -9,6 +9,7 @@
 import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
 import { ServiceUnavailableError } from '../../utils/errors.js';
+import { RefundOutcomeUnknownError } from './types.js';
 import type { CheckoutSession, CheckoutSessionInput, RefundInput, RefundResult } from './types.js';
 
 const PAYSTACK_BASE = 'https://api.paystack.co';
@@ -138,6 +139,9 @@ export async function refundPaystackPayment(input: RefundInput): Promise<RefundR
   if (!env.PAYSTACK_SECRET_KEY) throw new ServiceUnavailableError('Paystack is not configured.');
 
   let json: { status?: boolean; message?: string; data?: { id?: number | string } };
+  // A 4xx is a definite refusal. A network error, timeout, 5xx or unreadable
+  // body after the POST leaves it unknown whether Paystack refunded (and
+  // Paystack has no idempotency key, so it must not be blindly retried).
   try {
     const response = await fetch(`${PAYSTACK_BASE}/refund`, {
       method: 'POST',
@@ -152,13 +156,16 @@ export async function refundPaystackPayment(input: RefundInput): Promise<RefundR
       }),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
+    if (response.status >= 500) {
+      throw new RefundOutcomeUnknownError(`Paystack refund failed (${response.status}) — outcome unknown.`);
+    }
     if (!response.ok) {
       throw new ServiceUnavailableError(`Paystack refund failed (${response.status}).`);
     }
     json = (await response.json()) as typeof json;
   } catch (err) {
     if (err instanceof ServiceUnavailableError) throw err;
-    throw new ServiceUnavailableError('Paystack refund request failed.');
+    throw new RefundOutcomeUnknownError('Paystack refund request failed with an unknown outcome.');
   }
 
   if (!json.status) {

@@ -35,7 +35,11 @@ import type {
   RefundInput,
   RefundResult,
 } from './types.js';
-import { createStripeCheckoutSession, refundStripePayment } from './stripe.client.js';
+import {
+  createStripeCheckoutSession,
+  expireStripeCheckoutSession,
+  refundStripePayment,
+} from './stripe.client.js';
 import { createPaystackCheckoutSession, refundPaystackPayment } from './paystack.client.js';
 import { createFlutterwaveCheckoutSession, refundFlutterwavePayment } from './flutterwave.client.js';
 
@@ -76,4 +80,15 @@ export async function refundGatewayPayment(
   if (input.provider === 'paystack') return refundPaystackPayment(input);
   if (input.provider === 'flutterwave') return refundFlutterwavePayment(input);
   throw new ValidationError(`Refunds are not supported for provider "${input.provider}".`);
+}
+
+/**
+ * Best effort: makes a just-opened checkout unpayable — used when its
+ * Payment row could not be saved. Only Stripe supports expiring a session;
+ * Paystack/Flutterwave links stay live, and a payment on one is caught by
+ * the orphan alert in applyGatewayPaymentOutcome. Never throws.
+ */
+export async function cancelCheckoutSession(session: CheckoutSession): Promise<boolean> {
+  if (session.provider === 'stripe') return expireStripeCheckoutSession(session.providerReference);
+  return false;
 }
