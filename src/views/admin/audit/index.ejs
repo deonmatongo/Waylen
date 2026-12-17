@@ -54,7 +54,7 @@
         </td>
         <td data-label="Changes">
           <% if (entry.changes) { %>
-            <pre class="table__json"><code><%= JSON.stringify(entry.changes, null, 1) %></code></pre>
+            <pre class="table__json" tabindex="0" role="region" aria-label="Changes"><code><%= JSON.stringify(entry.changes, null, 1) %></code></pre>
           <% } else { %>—<% } %>
         </td>
         <td data-label="IP"><%= entry.ipAddress || '—' %></td>

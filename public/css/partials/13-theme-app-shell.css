@@ -198,7 +198,9 @@
 
 .app .badge--neutral {
   background-color: var(--app-bg-hover);
-  color: var(--app-ink-muted);
+  /* --app-ink-muted measured 4.49–4.83:1 here — too close to AA's 4.5:1
+     for 10px uppercase text; this gives real headroom. */
+  color: var(--neutral-700);
 }
 
 /* ── Table ───────────────────────────────────────────────────────────────── */

@@ -23,6 +23,31 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
+  /* With preferences open the card can outgrow a short viewport. */
+  max-height: calc(100vh - 2 * var(--sp-4));
+  overflow-y: auto;
+}
+
+/* While the banner is open, initCookieBanner (app.js) sets
+   --cookie-banner-offset to its height and adds .has-cookie-banner to
+   <html>. The page gains that much room at the bottom, so everything can be
+   scrolled clear of the banner, and scroll-padding keeps a focused field
+   from being scrolled in behind it (WCAG 2.4.11 Focus Not Obscured). */
+html.has-cookie-banner {
+  scroll-padding-bottom: var(--cookie-banner-offset, 0px);
+}
+
+html.has-cookie-banner body {
+  padding-bottom: var(--cookie-banner-offset, 0px);
+}
+
+/* Auth pages: the form sits in the left column on wide screens, so the
+   banner moves over the decorative right-hand aside instead. */
+@media (min-width: 1024px) {
+  .auth .cookie-consent {
+    left: auto;
+    right: var(--sp-4);
+  }
 }
 
 .cookie-consent__header {
@@ -167,26 +192,45 @@
   transform: translateX(16px);
 }
 
+/* Phones: a compact full-width bottom sheet. Necessary only / Accept all
+   share one row; Manage preferences drops to a full-width row below. */
 @media (max-width: 640px) {
   .cookie-consent {
-    left: var(--sp-3);
-    right: var(--sp-3);
-    bottom: var(--sp-3);
+    left: 0;
+    right: 0;
+    bottom: 0;
     max-width: none;
   }
 
   .cookie-consent__card {
-    padding: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4) var(--sp-4);
+    border-width: 1px 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+    max-height: 85vh;
   }
 
-  /* Three side-by-side small buttons wrap raggedly on a narrow phone —
-     full-width, stacked buttons are both easier to read and to tap. */
-  .cookie-consent__actions {
-    flex-direction: column;
+  .cookie-consent__header {
+    margin-bottom: var(--sp-1);
+  }
+
+  .cookie-consent__text {
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    margin-bottom: var(--sp-3);
   }
 
   .cookie-consent__actions .button {
-    width: 100%;
+    min-height: 44px;
+  }
+
+  .cookie-consent__actions .button--primary,
+  .cookie-consent__actions .button--secondary {
+    flex: 1 1 0;
+  }
+
+  .cookie-consent__actions [data-cookie-manage] {
+    order: 3;
+    flex: 1 1 100%;
   }
 }
 
