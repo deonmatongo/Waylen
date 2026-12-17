@@ -6,7 +6,9 @@
  *
  * Counsellor B (not assigned) must get 403 on every read and write, and every
  * write must leave the record unchanged. Counsellor A (assigned) is the
- * positive control.
+ * positive control for reads, and for writes through the same CSRF token path
+ * (an expected 403 is also what a CSRF rejection returns, so the refusals
+ * alone would not prove the scoping check ran).
  *
  * Needs a real database. Every record carries RUN_ID so afterAll can clean up
  * precisely.
@@ -25,6 +27,7 @@ const COUNSELLOR_A_EMAIL = `${RUN_ID}-counsellor-a@example.com`;
 const COUNSELLOR_B_EMAIL = `${RUN_ID}-counsellor-b@example.com`;
 const STUDENT_EMAIL = `${RUN_ID}-student@example.com`;
 
+let counsellorAId = '';
 let counsellorBId = '';
 let studentProfileId = '';
 let applicationId = '';
@@ -46,6 +49,7 @@ beforeAll(async () => {
     });
 
   const counsellorA = await staff(COUNSELLOR_A_EMAIL, 'Records Counsellor A');
+  counsellorAId = counsellorA.id;
   counsellorBId = (await staff(COUNSELLOR_B_EMAIL, 'Records Counsellor B')).id;
 
   const student = await prisma.user.create({
@@ -157,5 +161,19 @@ describe('the assigned counsellor (positive control)', () => {
       const res = await request(app).get(path).set('Cookie', cookies);
       expect(res.status, path).toBe(200);
     }
+  }, 30_000);
+
+  it('can post a note on their own student through the same token path', async () => {
+    const login = await loginAs(app, COUNSELLOR_A_EMAIL);
+    const { cookies, csrfToken } = await freshCsrf(app, login, '/admin/students');
+    const before = await prisma.message.count({ where: { senderId: counsellorAId } });
+    const res = await request(app)
+      .post(`/admin/students/${studentProfileId}/notes`)
+      .set('Cookie', cookies)
+      .type('form')
+      .send({ body: `note ${RUN_ID}`, _csrf: csrfToken });
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`/admin/students/${studentProfileId}`);
+    expect(await prisma.message.count({ where: { senderId: counsellorAId } })).toBe(before + 1);
   }, 30_000);
 });

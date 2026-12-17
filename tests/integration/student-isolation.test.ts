@@ -5,8 +5,20 @@
  * Student B owns one of each record type; student A (valid session, valid
  * CSRF token) tries every portal route that takes an id. Each attempt must be
  * refused with 404 (preferred: no existence oracle) or 403, and every
- * modifying attempt must leave B's data untouched. Positive controls check
- * B can open the same records, so a blanket 404 cannot pass vacuously.
+ * modifying attempt must leave B's data untouched.
+ *
+ * Guarding against vacuous passes:
+ * - Pages B can render (invoice, application, ticket, thread, reschedule
+ *   form) have a positive control: B gets 200 on the same URL.
+ * - File-streaming routes (invoice receipt, document download, issued
+ *   download, contract) have no real stored file to serve in tests, so
+ *   instead A's response must be identical (status and body, minus per-
+ *   request tokens) to the response for a random non-existent id. A renamed
+ *   route or a different error path would then differ.
+ * - Writes are refused with 403/404, which a CSRF rejection would also
+ *   produce, so owner-side writes (B replies on B's thread, urlencoded; B
+ *   replaces B's own document, multipart with ?_csrf) must succeed through
+ *   the same token path.
  *
  * Needs a real database. Every record carries RUN_ID so afterAll can clean up
  * precisely, never with a broad delete.
@@ -31,6 +43,7 @@ let studentBProfileId = '';
 const ids = {
   invoice: '',
   document: '',
+  ownDocument: '',
   issuedDocument: '',
   contract: '',
   application: '',
@@ -49,6 +62,7 @@ const B_MARKERS = [
   `INV-${RUN_ID}`,
   `${RUN_ID}-passport`,
   `${RUN_ID}-offer`,
+  `${RUN_ID}-own`,
   `Contract ${RUN_ID}`,
   `APP-${RUN_ID}`,
   `APT-${RUN_ID}`,
@@ -115,6 +129,18 @@ beforeAll(async () => {
         studentProfileId: studentBProfileId,
         type: 'PASSPORT',
         originalFilename: `${RUN_ID}-passport.pdf`,
+        ...storedFile,
+      },
+    })
+  ).id;
+
+  // A second document of B's that B replaces in the owner-side write control.
+  ids.ownDocument = (
+    await prisma.document.create({
+      data: {
+        studentProfileId: studentBProfileId,
+        type: 'PASSPORT',
+        originalFilename: `${RUN_ID}-own.pdf`,
         ...storedFile,
       },
     })
@@ -193,6 +219,13 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!prisma) return;
+  // The owner-side replace wrote a real file through the storage driver.
+  const { storageService } = await import('../../src/services/storage.service.js');
+  const stored = await prisma.document.findMany({
+    where: { studentProfileId: studentBProfileId, storageKey: { not: { contains: RUN_ID } } },
+    select: { storageKey: true },
+  });
+  for (const { storageKey } of stored) await storageService.remove(storageKey);
   // Restrict relations first (invoice -> profile, message/ticket sender -> user).
   await prisma.invoice.deleteMany({ where: { number: { contains: RUN_ID } } });
   await prisma.messageThread.deleteMany({ where: { studentProfile: { user: { email: { contains: RUN_ID } } } } });
@@ -205,10 +238,6 @@ afterAll(async () => {
 describe("student A cannot read student B's records", () => {
   const reads: [string, () => string][] = [
     ['invoice', () => `/portal/invoices/${ids.invoice}`],
-    ['invoice receipt', () => `/portal/invoices/${ids.invoice}/receipt`],
-    ['document download', () => `/portal/documents/${ids.document}/download`],
-    ['issued document download', () => `/portal/downloads/${ids.issuedDocument}`],
-    ['contract', () => `/portal/contracts/${ids.contract}`],
     ['application', () => `/portal/applications/${ids.application}`],
     ['appointment reschedule form', () => `/portal/appointments/${ids.appointment}/reschedule`],
     ['support ticket', () => `/portal/support/tickets/${ids.ticket}`],
@@ -219,6 +248,33 @@ describe("student A cannot read student B's records", () => {
     const res = await request(app).get(path()).set('Cookie', cookiesA);
     expect(DENIED).toContain(res.status);
     expectNoLeak(res.text, path());
+  });
+
+  // File-streaming routes: no positive control is possible without a stored
+  // file, so A's answer must be indistinguishable from a non-existent id's.
+  const streams: [string, (id: string) => string, () => string][] = [
+    ['invoice receipt', (id) => `/portal/invoices/${id}/receipt`, () => ids.invoice],
+    ['document download', (id) => `/portal/documents/${id}/download`, () => ids.document],
+    ['issued document download', (id) => `/portal/downloads/${id}`, () => ids.issuedDocument],
+    ['contract', (id) => `/portal/contracts/${id}`, () => ids.contract],
+  ];
+
+  /** Strips values that legitimately differ per request. */
+  function normalise(html: string): string {
+    return html
+      .replace(/name="_csrf" value="[^"]*"/g, 'name="_csrf"')
+      .replace(/nonce="[^"]*"/g, 'nonce=""')
+      .replace(/(\/portal\/[a-z-]+\/)[A-Za-z0-9_-]+/g, '$1:id');
+  }
+
+  it.each(streams)('%s is indistinguishable from a missing id', async (_label, pathFor, realId) => {
+    const real = await request(app).get(pathFor(realId())).set('Cookie', cookiesA);
+    const missing = await request(app).get(pathFor(`clmissing${Date.now()}`)).set('Cookie', cookiesA);
+    expect(DENIED).toContain(real.status);
+    expect(real.status).toBe(missing.status);
+    expect(normalise(real.text)).toBe(normalise(missing.text));
+    expect(real.headers['content-type']).toBe(missing.headers['content-type']);
+    expectNoLeak(real.text, pathFor(realId()));
   });
 
   it('listing pages never include B\'s records', async () => {
@@ -349,5 +405,36 @@ describe('positive controls: B can open their own records', () => {
   ] as [string, () => string][])('%s', async (_label, path) => {
     const res = await request(app).get(path()).set('Cookie', cookiesB);
     expect(res.status).toBe(200);
+  });
+});
+
+describe('positive controls: B can write to their own records through the same token path', () => {
+  it('B replies on B\'s own thread (urlencoded body token)', async () => {
+    const { cookies, csrfToken } = await freshCsrf(app, cookiesB, '/portal/messages');
+    cookiesB = cookies;
+    const before = await prisma.message.count({ where: { threadId: ids.thread } });
+    const res = await request(app)
+      .post(`/portal/messages/${ids.thread}/reply`)
+      .set('Cookie', cookies)
+      .type('form')
+      .send({ body: `owner reply ${RUN_ID}`, _csrf: csrfToken });
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`/portal/messages/${ids.thread}`);
+    expect(await prisma.message.count({ where: { threadId: ids.thread } })).toBe(before + 1);
+  });
+
+  it('B replaces B\'s own document (multipart, ?_csrf token)', async () => {
+    const { cookies, csrfToken } = await freshCsrf(app, cookiesB, '/portal/documents');
+    cookiesB = cookies;
+    const res = await request(app)
+      .post(`/portal/documents/${ids.ownDocument}/replace?_csrf=${encodeURIComponent(csrfToken)}`)
+      .set('Cookie', cookies)
+      .attach('document', Buffer.from('%PDF-1.4\n%%EOF\n'), { filename: 'own.pdf', contentType: 'application/pdf' });
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/portal/documents');
+    expect(await prisma.document.findUnique({ where: { id: ids.ownDocument } })).toBeNull();
+    expect(
+      await prisma.document.count({ where: { studentProfileId: studentBProfileId, originalFilename: 'own.pdf' } }),
+    ).toBe(1);
   });
 });
