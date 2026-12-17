@@ -1,3 +1,11 @@
+<%
+  // Field errors + submitted values after a rejected POST (utils/formState.ts).
+  var fieldErrors = typeof errors !== 'undefined' && errors ? errors : {};
+  var fieldValues = typeof values !== 'undefined' && values ? values : {};
+  function invalid(name) {
+    return fieldErrors[name] ? 'aria-invalid="true" aria-describedby="' + name + '-error"' : '';
+  }
+%>
 <nav class="breadcrumb" aria-label="Breadcrumb">
   <a href="/portal/support/tickets">My tickets</a>
   <span aria-hidden="true">/</span>
@@ -12,21 +20,25 @@
 
     <div class="field">
       <label class="field__label" for="category">Category</label>
-      <select class="field__select" id="category" name="category" required>
+      <select class="field__select" id="category" name="category" required <%- invalid('category') %>>
         <% Object.entries(categoryLabels).forEach(function ([value, label]) { %>
-          <option value="<%= value %>"><%= label %></option>
+          <option value="<%= value %>" <%= fieldValues.category === value ? 'selected' : '' %>><%= label %></option>
         <% }) %>
       </select>
+      <% if (fieldErrors.category) { %><p class="field__error" id="category-error"><%= fieldErrors.category[0] %></p><% } %>
     </div>
 
     <div class="field">
       <label class="field__label" for="subject">Subject</label>
-      <input class="field__input" type="text" id="subject" name="subject" required maxlength="160">
+      <input class="field__input" type="text" id="subject" name="subject" required maxlength="160"
+             value="<%= fieldValues.subject || '' %>" <%- invalid('subject') %>>
+      <% if (fieldErrors.subject) { %><p class="field__error" id="subject-error"><%= fieldErrors.subject[0] %></p><% } %>
     </div>
 
     <div class="field">
       <label class="field__label" for="body">Describe the issue</label>
-      <textarea class="field__textarea" id="body" name="body" rows="6" required></textarea>
+      <textarea class="field__textarea" id="body" name="body" rows="6" required <%- invalid('body') %>><%= fieldValues.body || '' %></textarea>
+      <% if (fieldErrors.body) { %><p class="field__error" id="body-error"><%= fieldErrors.body[0] %></p><% } %>
     </div>
 
     <button class="button button--primary" type="submit">Submit ticket</button>

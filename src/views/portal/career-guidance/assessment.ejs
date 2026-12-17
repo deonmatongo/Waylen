@@ -1,3 +1,11 @@
+<%
+  // Field errors + submitted values after a rejected POST (utils/formState.ts).
+  var fieldErrors = typeof errors !== 'undefined' && errors ? errors : {};
+  var fieldValues = typeof values !== 'undefined' && values ? values : {};
+  function invalid(name) {
+    return fieldErrors[name] ? 'aria-invalid="true" aria-describedby="' + name + '-error"' : '';
+  }
+%>
 <%# PRD §5.2 — self-assessment feeding personalised recommendations. %>
 <section class="panel">
   <p class="panel__note">
@@ -10,11 +18,15 @@
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
     <% questions.forEach(function (question, index) { %>
-      <fieldset class="field field--fieldset">
+      <% var questionError = fieldErrors[question.id] && fieldErrors[question.id][0]; %>
+      <fieldset class="field field--fieldset" <%- questionError ? 'aria-describedby="' + question.id + '-error"' : '' %>>
         <legend class="field__label"><%= index + 1 %>. <%= question.prompt %></legend>
+        <% if (questionError) { %><p class="field__error" id="<%= question.id %>-error"><%= questionError %></p><% } %>
         <% question.options.forEach(function (option) { %>
           <label class="radio">
-            <input type="radio" name="<%= question.id %>" value="<%= option.id %>" required>
+            <input type="radio" name="<%= question.id %>" value="<%= option.id %>" required
+                   <%= fieldValues[question.id] === option.id ? 'checked' : '' %>
+                   <%- questionError ? 'aria-invalid="true"' : '' %>>
             <span><%= option.label %></span>
           </label>
         <% }) %>

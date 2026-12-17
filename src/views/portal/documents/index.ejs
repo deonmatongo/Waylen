@@ -1,3 +1,11 @@
+<%
+  // Field errors + submitted values after a rejected POST (utils/formState.ts).
+  var fieldErrors = typeof errors !== 'undefined' && errors ? errors : {};
+  var fieldValues = typeof values !== 'undefined' && values ? values : {};
+  function invalid(name) {
+    return fieldErrors[name] ? 'aria-invalid="true" aria-describedby="' + name + '-error"' : '';
+  }
+%>
 <%# PRD §5.2 — upload, review status, and correction feedback. %>
 <%- include('../../partials/portal-subnav', { tabs: documentsTabs }) %>
 
@@ -17,19 +25,23 @@
 
     <div class="field">
       <label class="field__label" for="type">Document type</label>
-      <select class="field__select" id="type" name="type" required>
+      <select class="field__select" id="type" name="type" required <%- invalid('type') %>>
         <option value="">Select a type</option>
         <% uploadableTypes.forEach(function (item) { %>
-          <option value="<%= item.value %>"><%= item.label %></option>
+          <option value="<%= item.value %>" <%= fieldValues.type === item.value ? 'selected' : '' %>><%= item.label %></option>
         <% }) %>
       </select>
+      <% if (fieldErrors.type) { %><p class="field__error" id="type-error"><%= fieldErrors.type[0] %></p><% } %>
     </div>
 
     <div class="field">
       <label class="field__label" for="document">File</label>
       <input class="field__file" type="file" id="document" name="document" required
-             accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx" aria-describedby="document-limit">
+             accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx"
+             aria-describedby="document-limit<%= fieldErrors.document ? ' document-error' : '' %>"
+             <%- fieldErrors.document ? 'aria-invalid="true"' : '' %>>
       <p class="field__hint" id="document-limit">Up to 4&nbsp;MB per upload. Larger files? Compress them or split them into smaller files first.</p>
+      <% if (fieldErrors.document) { %><p class="field__error" id="document-error"><%= fieldErrors.document[0] %></p><% } %>
     </div>
 
     <button class="button button--primary" type="submit">Upload</button>

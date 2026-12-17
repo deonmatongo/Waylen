@@ -1,3 +1,15 @@
+<%
+  // Field errors + submitted values after a rejected save (utils/formState.ts).
+  var fieldErrors = typeof errors !== 'undefined' && errors ? errors : {};
+  var fieldValues = typeof values !== 'undefined' && values ? values : {};
+  var resubmitted = Object.keys(fieldErrors).length > 0;
+  function val(name, saved) {
+    return Object.prototype.hasOwnProperty.call(fieldValues, name) ? fieldValues[name] : saved;
+  }
+  function invalid(name) {
+    return fieldErrors[name] ? 'aria-invalid="true" aria-describedby="' + name + '-error"' : '';
+  }
+%>
 <div class="dash-grid">
   <section class="panel">
     <h2 class="panel__title">Your details</h2>
@@ -8,7 +20,8 @@
       <div class="field">
         <label class="field__label" for="fullName">Full name</label>
         <input class="field__input" type="text" id="fullName" name="fullName"
-               value="<%= student.user.fullName %>" required>
+               value="<%= val('fullName', student.user.fullName) %>" required autocomplete="name" <%- invalid('fullName') %>>
+        <% if (fieldErrors.fullName) { %><p class="field__error" id="fullName-error"><%= fieldErrors.fullName[0] %></p><% } %>
       </div>
 
       <div class="field">
@@ -20,30 +33,37 @@
       <div class="field">
         <label class="field__label" for="phone">Phone</label>
         <input class="field__input" type="tel" id="phone" name="phone"
-               value="<%= student.user.phone || '' %>">
+               value="<%= val('phone', student.user.phone || '') %>" autocomplete="tel" <%- invalid('phone') %>>
+        <% if (fieldErrors.phone) { %><p class="field__error" id="phone-error"><%= fieldErrors.phone[0] %></p><% } %>
       </div>
 
       <div class="field">
         <label class="field__label" for="city">City</label>
-        <input class="field__input" type="text" id="city" name="city" value="<%= student.city || '' %>">
+        <input class="field__input" type="text" id="city" name="city" value="<%= val('city', student.city || '') %>" <%- invalid('city') %>>
+        <% if (fieldErrors.city) { %><p class="field__error" id="city-error"><%= fieldErrors.city[0] %></p><% } %>
       </div>
 
       <div class="field">
         <label class="field__label" for="preferredStudyLevel">Study level you are aiming for</label>
-        <select class="field__select" id="preferredStudyLevel" name="preferredStudyLevel">
+        <% var level = val('preferredStudyLevel', student.preferredStudyLevel || ''); %>
+        <select class="field__select" id="preferredStudyLevel" name="preferredStudyLevel" <%- invalid('preferredStudyLevel') %>>
           <option value="">Not sure yet</option>
-          <% ['UNDERGRADUATE','POSTGRADUATE','DOCTORATE','DIPLOMA','CERTIFICATION','VOCATIONAL','LANGUAGE','EXECUTIVE'].forEach(function (level) { %>
-            <option value="<%= level %>" <%= student.preferredStudyLevel === level ? 'selected' : '' %>>
-              <%= format.humaniseEnum(level) %>
+          <% ['UNDERGRADUATE','POSTGRADUATE','DOCTORATE','DIPLOMA','CERTIFICATION','VOCATIONAL','LANGUAGE','EXECUTIVE'].forEach(function (option) { %>
+            <option value="<%= option %>" <%= level === option ? 'selected' : '' %>>
+              <%= format.humaniseEnum(option) %>
             </option>
           <% }) %>
         </select>
+        <% if (fieldErrors.preferredStudyLevel) { %><p class="field__error" id="preferredStudyLevel-error"><%= fieldErrors.preferredStudyLevel[0] %></p><% } %>
       </div>
 
-      <fieldset class="field field--fieldset">
+      <fieldset class="field field--fieldset" <%- fieldErrors.preferredDestinations ? 'aria-describedby="preferredDestinations-error"' : '' %>>
         <legend class="field__label">Destinations you are considering</legend>
+        <% if (fieldErrors.preferredDestinations) { %><p class="field__error" id="preferredDestinations-error"><%= fieldErrors.preferredDestinations[0] %></p><% } %>
         <div class="checkbox-grid">
-          <% const chosen = student.preferredDestinations.map(function (d) { return d.slug; }); %>
+          <% const chosen = resubmitted
+               ? [].concat(fieldValues.preferredDestinations || [])
+               : student.preferredDestinations.map(function (d) { return d.slug; }); %>
           <% countries.forEach(function (country) { %>
             <label class="checkbox">
               <input type="checkbox" name="preferredDestinations" value="<%= country.slug %>"

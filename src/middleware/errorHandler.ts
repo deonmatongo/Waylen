@@ -11,6 +11,7 @@ import { logger, redactUrl } from '../config/logger.js';
 import { captureUnexpectedError } from '../config/sentry.js';
 import { safeReferrerPath } from './safeRedirect.js';
 import { fileTooLargeMessage } from './upload.js';
+import { buildFormState } from '../utils/formState.js';
 import {
   AppError,
   ForbiddenError,
@@ -51,7 +52,10 @@ function normalise(err: unknown): unknown {
 
   // Multer upload rejections — all client errors, not server faults.
   if (candidate?.code === 'LIMIT_FILE_SIZE') {
-    return new ValidationError(fileTooLargeMessage());
+    // Multer names the offending field, so the form can mark that input.
+    const field = (err as { field?: unknown }).field;
+    const message = fileTooLargeMessage();
+    return new ValidationError(message, typeof field === 'string' && field ? { [field]: [message] } : undefined);
   }
   if (candidate?.code === 'LIMIT_FILE_COUNT' || candidate?.code === 'LIMIT_UNEXPECTED_FILE') {
     return new ValidationError('Too many files, or an unexpected upload field.');
@@ -106,6 +110,10 @@ export function errorHandler(
     const target = safeReferrerPath(req, '');
     if (target) {
       req.flash('error', message);
+      // Field-level errors and the (secret-free) submitted values ride along
+      // so the form can mark each field and keep what was typed.
+      const formState = buildFormState(normalised.details, req.body);
+      if (formState && req.session) req.session.formState = formState;
       res.redirect(303, target);
       return;
     }

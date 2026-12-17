@@ -28,6 +28,7 @@ import onHeaders from 'on-headers';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import type { UserRole } from '@prisma/client';
 import { env } from '../config/env.js';
+import type { FormState } from '../utils/formState.js';
 
 export interface SessionData {
   userId?: string;
@@ -53,6 +54,8 @@ export interface SessionData {
   /** Where to send the user after a successful login. */
   returnTo?: string;
   flash?: { type: 'success' | 'error' | 'info' | 'warning'; message: string }[];
+  /** A rejected form's field errors + safe values, shown once (utils/formState.ts). */
+  formState?: FormState;
 }
 
 const COOKIE_NAME = 'waylen.sid';

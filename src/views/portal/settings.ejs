@@ -1,3 +1,11 @@
+<%
+  // Field errors after a rejected password change. Passwords are never
+  // carried back (utils/formState.ts), so the inputs always start empty.
+  var fieldErrors = typeof errors !== 'undefined' && errors ? errors : {};
+  function invalid(name) {
+    return fieldErrors[name] ? 'aria-invalid="true" aria-describedby="' + name + '-error"' : '';
+  }
+%>
 <div class="dash-grid">
   <section class="panel">
     <h2 class="panel__title">Change your password</h2>
@@ -8,20 +16,25 @@
       <div class="field">
         <label class="field__label" for="currentPassword">Current password</label>
         <input class="field__input" type="password" id="currentPassword" name="currentPassword"
-               autocomplete="current-password" required>
+               autocomplete="current-password" required <%- invalid('currentPassword') %>>
+        <% if (fieldErrors.currentPassword) { %><p class="field__error" id="currentPassword-error"><%= fieldErrors.currentPassword[0] %></p><% } %>
       </div>
 
       <div class="field">
         <label class="field__label" for="password">New password</label>
         <input class="field__input" type="password" id="password" name="password"
-               autocomplete="new-password" required>
-        <p class="field__hint">At least 10 characters, with an uppercase letter and a number.</p>
+               autocomplete="new-password" required
+               aria-describedby="password-hint<%= fieldErrors.password ? ' password-error' : '' %>"
+               <%- fieldErrors.password ? 'aria-invalid="true"' : '' %>>
+        <p class="field__hint" id="password-hint">At least 10 characters, with an uppercase letter and a number.</p>
+        <% if (fieldErrors.password) { %><p class="field__error" id="password-error"><%= fieldErrors.password[0] %></p><% } %>
       </div>
 
       <div class="field">
         <label class="field__label" for="passwordConfirmation">Confirm new password</label>
         <input class="field__input" type="password" id="passwordConfirmation" name="passwordConfirmation"
-               autocomplete="new-password" required>
+               autocomplete="new-password" required <%- invalid('passwordConfirmation') %>>
+        <% if (fieldErrors.passwordConfirmation) { %><p class="field__error" id="passwordConfirmation-error"><%= fieldErrors.passwordConfirmation[0] %></p><% } %>
       </div>
 
       <button class="button button--primary" type="submit">Change password</button>
