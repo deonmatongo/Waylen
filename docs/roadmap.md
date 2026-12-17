@@ -1,135 +1,78 @@
 # Roadmap
 
-Derived from PRD §9, with the current state of each item.
+Re-baselined against the code on `integration/round-1` (December 2026). The
+phases follow PRD §9. File references show where each "done" item lives. The
+go/no-go items for launch are in [`launch-checklist.md`](launch-checklist.md).
 
-Legend: **✅ working** · **🟡 scaffolded** (route, controller and view exist;
-persistence or integration pending) · **⬜ not started**
-
----
-
-## Phase 0 — Presentation MVP
-
-Marketing site plus a portal preview, to validate the vision and start
-collecting leads (PRD Appendix A).
-
-| Item | State | Notes |
-| --- | --- | --- |
-| Landing page (A.2–A.12) | ✅ | All Appendix A sections, data-driven |
-| Countries index & detail | ✅ | Full §4.3 encyclopaedia structure |
-| Services index & detail | ✅ | Catalogue in `src/config/services.ts`; long-form copy → CMS |
-| About / For Institutions / For Partners | ✅ | Trust-signal layer per §4.9 |
-| Webinar listing & detail | ✅ | Registration form posts; persistence is Phase 1 |
-| Login / Register | ✅ | Working, with email verification |
-| Book Consultation | ✅ | Guest booking + CRM enquiry, no account needed |
-| Portal dashboard | ✅ | Real dashboard, not a mockup — went further than A.8 |
-| Privacy policy / Terms | ⬜ | **Needs legal counsel.** Deliberately left empty |
-| Brand assets | ⬜ | Logo, hero imagery, favicon, OG image — none supplied yet |
-
-**To ship Phase 0:** supply brand assets, draft the two legal pages, write the
-service and About copy in the admin CMS, deploy with all feature flags off.
+Legend: **✅ done** · **🟡 in progress for launch** · **⏸ deferred by the
+client** · **⬜ later phase, not started**
 
 ---
 
-## Phase 1 — Foundation
+## Done
 
-Functional core portal.
+| Area | Where |
+| --- | --- |
+| Public site, countries, services, about, institutions/partners pages | `src/routes/public/`, `src/views/public/` |
+| Privacy policy and terms (published text, **pending legal review**) | `src/views/public/privacy-policy.ejs`, `terms.ejs` |
+| Registration, email verification, lockout, password reset | `src/services/auth.service.ts`, `src/services/loginThrottle.service.ts` |
+| Staff 2FA (TOTP + recovery codes), enforced in production | `src/middleware/mfaRequired.ts`, `src/services/mfa.service.ts` |
+| Revocable sessions and mobile refresh tokens | `src/services/session.service.ts`, `src/services/refreshToken.service.ts` |
+| Document Centre: upload (encrypted), review, Waylen-issued documents | `src/services/document.service.ts`, `src/services/storage.service.ts` (local + S3) |
+| Applications and progress tracker | `src/services/application.service.ts` |
+| CMS create/edit: resources, opportunities, FAQs, testimonials, countries | `src/routes/admin/index.ts:155-183`; rich text sanitised on write and render (`src/utils/sanitize.ts`) |
+| Webinars: create/edit, registration, attendance report | `src/routes/admin/index.ts:145-151`, `src/services/webinar.service.ts` |
+| Partner directory create/edit, referrals with status and commission | `src/routes/admin/index.ts:188-196`, `src/services/referral.service.ts` |
+| Staff invitations (invite, resend, role, suspend, reset MFA) | `src/routes/admin/index.ts:228-235` |
+| Enquiry alerts to staff | `src/services/enquiry.service.ts:40-48` |
+| Appointments with Teams links and calendar availability via Microsoft Graph (a placeholder link when Graph is not configured) | `src/services/teams.service.ts`, `src/services/availability.service.ts` |
+| Career guidance self-assessment (static question set and scoring) | `src/services/career-assessment.service.ts` |
+| Insurance quote and purchase (day-rate table until a partner API exists) | `src/services/insurance.service.ts` |
+| Invoices: creation UI, gap-free numbering, manual payments, reminders, receipts | `src/routes/admin/index.ts:121-138`, `src/services/billing.service.ts` |
+| Online payments: Stripe, Paystack, Flutterwave checkout **and webhooks** (signature-verified, idempotent) | `src/controllers/webhooks/payment.controller.ts`, `src/services/payments/` |
+| Stripe refunds/disputes made outside the app, chargebacks, refund self-healing | `src/services/billing.service.ts` (`applyGatewayRefund`, `applyGatewayDispute`, `reconcileInvoiceBalances`) |
+| Duplicate-checkout protection (per-invoice lease, 60-min Stripe sessions) | `billingService.claimCheckout`, migration `20261217090000_payment_disputes_and_checkout_claim` |
+| Audit trail (written before the response is released) | `src/middleware/audit.ts`, `src/services/audit.service.ts` |
+| Shared rate limiting (Upstash Redis, required in production) | `src/middleware/rateLimit.ts`, `src/config/env.ts` |
+| Vercel crons with time budgets; retention job | `vercel.json`, `src/routes/cron.ts`, `src/jobs/` |
+| Accessibility pass: skip link, landmarks, contrast, confirm dialog, slot picker, mobile tables | round 1 commits `748fbe4`…`9813b1b` |
+| CI: lint, typecheck, migrations-vs-schema check, build, unit + DB-backed integration tests, audit | `.github/workflows/ci.yml` |
+| Error reporting (Sentry, once `SENTRY_DSN` is set) | `src/config/sentry.ts` |
 
-| Item | State | Notes |
-| --- | --- | --- |
-| Registration & email verification | ✅ | Argon2id, single-use tokens, lockout |
-| Document Centre — upload | ✅ | Encrypted at rest, type-restricted |
-| Document Centre — staff review | ✅ | Approve / request correction, student notified |
-| Waylen-issued documents | ✅ | PRD §5.4 key operational requirement |
-| Progress Tracker | ✅ | Seven stages, derived from the event timeline |
-| Admin dashboard & student management | ✅ | Search, filter, counsellor assignment |
-| Email notifications | ✅ | 13 templates; console driver in dev |
-| Application management | ✅ | Stage/outcome changes, submit-to-institution guard |
-| CMS — create/edit content | 🟡 | List views work; `store`/`update` actions marked `TODO(phase-1)` |
-| CMS — countries | 🟡 | Same; adding a country must never need a code change |
-| Webinar registration persistence | 🟡 | Form posts; controller marked `TODO(phase-1)` |
-| Staff invitations | 🟡 | Role changes work; invite flow pending |
-| Enquiry notification to duty counsellor | 🟡 | Enquiries are stored; alerting pending |
-
-**Also needed:** SMTP credentials, S3 driver completed, integration tests for
-the access-control cases in `tests/integration/README.md`.
-
----
-
-## Phase 2 — Operations
-
-Payments and services. Flags: `FEATURE_PAYMENTS`, `FEATURE_INSURANCE`.
-
-| Item | State | Notes |
-| --- | --- | --- |
-| Invoice data model & numbering | ✅ | Gap-free sequence inside the insert transaction |
-| Manual payment reconciliation | ✅ | Bank transfer, SWIFT, Revolut — never arrive by webhook |
-| Invoice views (student & admin) | ✅ | Render real data |
-| Online payment (card, Apple/Google Pay) | 🟡 | Processor not chosen; webhooks verify signatures but do not process |
-| Invoice creation UI | 🟡 | `billingService.createInvoice` is complete; the line-item form is not |
-| Receipts & payment reminders | 🟡 | Overdue sweep works; emails pending |
-| Insurance purchase flow | 🟡 | Model and views exist; needs a contracted partner |
-| Career guidance assessments | 🟡 | Booking works via appointments; scoring pending |
-| Appointments + Microsoft Teams | 🟡 | Booking, confirmation and reminders work; Graph client is a stub |
-| Real counsellor availability | ⬜ | Currently a fixed weekday pattern; replace with Graph free/busy |
-| Webinar management | 🟡 | Listing, registrations and attendance report work; create/edit pending |
-| CRM | ✅ | Enquiries linked end-to-end through to student accounts |
-
-**Decision needed:** payment processor per region. PRD §8.1 names Stripe,
-Paystack and Flutterwave as candidates. The `Payment` model already carries
-`provider` + `providerReference`, so more than one can coexist.
-
----
-
-## Phase 3 — Ecosystem
-
-Flags: `FEATURE_PARTNER_DIRECTORY`, `FEATURE_COMMUNITY`, `FEATURE_AGENT_PORTAL`.
-
-| Item | State | Notes |
-| --- | --- | --- |
-| Partner + Referral data model | ✅ | Present from day one per PRD §6.3 |
-| Referral tracking & commission | ✅ | Create, status transitions, commission attribution |
-| Partner Directory (admin) | 🟡 | Listing and detail work; create/edit pending |
-| Public partner listings | ⬜ | On Country and Services pages, marked as vetted |
-| Partner-linked documents | ✅ | `Document.partnerId` — insurance certificates etc. |
-| Community & professional network | 🟡 | Explanatory page + interest capture; features pending |
-| Mentorship matching | ⬜ | `StudentProfile.isAlumni` exists to build on |
-| Agent Portal | ⬜ | `AGENT` role and `referredByPartner` already in the schema |
-| Partner self-service portal | ⬜ | `PARTNER` role and `StaffProfile.partnerId` already in the schema |
-
-The schema does not preclude any of these — PRD §5.5 asked for exactly that.
-
----
-
-## Phase 4 — Scale
+## In progress for launch
 
 | Item | State |
 | --- | --- |
-| AI opportunity & scholarship matching | ⬜ |
-| Native mobile apps | ⬜ — extract a JSON API; services are already framework-free |
-| Multi-language support | ⬜ — no i18n layer yet; strings are inline in views |
-| Digital document vault | ⬜ — encrypted storage already underpins it |
-| Referral programme | ⬜ |
+| 🟡 UI polish | Ongoing across portal and admin views. |
+| 🟡 Inline field errors | 12 views render `.field__error` (for example the appointment, invoice, webinar and resource forms), and upload forms check sizes inline in the browser. Others still show errors only as a flash message. |
+| 🟡 "Document Review" type | The service exists in the catalogue (`src/config/services.ts:61`), but `AppointmentType` (`prisma/schema.prisma:680`) has only INITIAL_CONSULTATION, CAREER_GUIDANCE, APPLICATION_REVIEW and VISA_CONSULTATION. |
 
----
+## Deferred by the client
 
-## Cross-cutting, not tied to a phase
+| Item | What exists today |
+| --- | --- |
+| ⏸ Advanced career assessment logic | Static question set and scoring only. |
+| ⏸ Advanced referral tracking | Create, status changes and commission attribution only. |
+| ⏸ More complex service automation and reporting | The `reportService` KPI queries and CSV export only. |
 
-**Before a second instance runs:**
-- Move rate limiting to Redis (currently per-process)
-- Guard scheduled jobs against concurrent execution (currently `setInterval` in-process — N replicas send N reminder emails)
+## Known gaps worth scheduling
 
-**Before launch:**
-- Legal review of privacy policy and terms
-- Data-retention policy and deletion job (PRD §8.2)
-- Independent security review
-- S3 storage driver
-- Image resizing pipeline (`sharp` installed, unused)
+- Uploads over 4 MB on Vercel need presigned S3 uploads (runbook §2).
+- There is no admin action to correct a payment after a failed or abandoned
+  refund, or to re-run the reconcile for one invoice. It needs an engineer
+  (runbook §13).
+- The dispute status is stored but not shown on the admin invoice page.
+- Paystack and Flutterwave have no refund or dispute webhooks.
+- `sharp` is installed but unused: there is no image resizing.
+- Search uses Prisma `contains`, which is case-sensitive `LIKE` where no
+  `mode: 'insensitive'` is set (e.g. admin student search,
+  `src/models/student.model.ts:137-139`). It is not full-text search.
+- In-process `setInterval` jobs (`src/jobs/index.ts`) are for long-lived
+  servers only. On Vercel the crons run them.
 
-**As content grows:**
-- Postgres full-text search (currently `ILIKE`)
-- Sanitise CMS HTML if authoring opens beyond trusted staff
+## Later phases (not started)
 
-**Analytics:** PRD §10 KPIs are queryable today via `reportService` — student
-funnel, application conversion, popular destinations, revenue by category and
-partner referrals. Front-end analytics (visitors, Learning Hub engagement) still
-needs a privacy-respecting tool chosen and installed.
+⬜ Agent portal and partner self-service (the `AGENT` and `PARTNER` roles
+exist in the schema) · ⬜ community features beyond the interest page ·
+⬜ mentorship matching · ⬜ AI opportunity and scholarship matching ·
+⬜ native apps (would reuse the Express-free services) · ⬜ multi-language.
