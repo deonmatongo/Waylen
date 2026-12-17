@@ -62,11 +62,14 @@
   /* Status — darkened from the original design-handoff values so text set in
      these colours on their matching *-100 tint (flash messages, badges)
      clears WCAG AA's 4.5:1 for normal text; same hue, same *-100 pairing. */
-  --positive-600: #047d58;
+  /* Darkened again (Dec 2026): the previous #047d58 / #a75c05 / #ca1a41
+     only just cleared 4.5:1 (4.54 / 4.52 / 4.68) on their tints; these give
+     ~5.7:1 of headroom for small uppercase badge text. */
+  --positive-600: #036b4b;
   --positive-100: #d1fae5;
-  --warning-600: #a75c05;
+  --warning-600: #8f4f04;
   --warning-100: #fef3c7;
-  --negative-600: #ca1a41;
+  --negative-600: #b0163a;
   --negative-100: #ffe4e6;
 
   /* Semantic */
@@ -76,6 +79,15 @@
   --text-strong: var(--ink-800);
   --text-muted: var(--grey-600);
   --border: var(--grey-200);
+  /* Outline of form controls (inputs, selects, checkboxes). WCAG 1.4.11
+     needs >= 3:1 against the control's background: --grey-500 is 3.68:1 on
+     white (the old rgba navy at 18% was 1.44:1, --app-border-strong 1.48:1).
+     --border stays light for purely decorative rules and cards. */
+  --border-control: var(--grey-500);
+  --border-control-hover: var(--ink-500);
+  /* Focus ring on the navy sidebar: --blue-500 is only 2.72:1 there;
+     --blue-400 is 4.62:1. */
+  --focus-on-dark: var(--blue-400);
   --accent: var(--blue-600);
   --accent-hover: var(--blue-700);
 
@@ -1628,7 +1640,7 @@ hr.rule {
   width: 100%;
   padding: 10px var(--sp-4);
   background: #fff;
-  border: 1.5px solid rgba(13,31,76,0.18);
+  border: 1.5px solid var(--border-control);
   border-radius: 8px;
   font-size: var(--text-sm);
   color: var(--corp-navy);
@@ -1645,7 +1657,7 @@ hr.rule {
 
 .field__input:hover,
 .field__textarea:hover {
-  border-color: rgba(13,31,76,0.35);
+  border-color: var(--border-control-hover);
 }
 
 .field__input:focus,
@@ -1698,7 +1710,7 @@ hr.rule {
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
-  border: 1.5px solid rgba(13,31,76,0.18);
+  border: 1.5px solid var(--border-control);
   border-radius: 8px;
   font-size: var(--text-sm);
   color: var(--corp-navy);
@@ -1710,7 +1722,7 @@ hr.rule {
 }
 
 .field__select:hover {
-  border-color: rgba(13,31,76,0.35);
+  border-color: var(--border-control-hover);
   background-color: #fafbfd;
 }
 
@@ -1740,7 +1752,7 @@ hr.rule {
 .field__file {
   width: 100%;
   padding: var(--sp-4);
-  border: 1.5px dashed rgba(13,31,76,0.2);
+  border: 1.5px dashed var(--border-control);
   border-radius: 8px;
   font-size: var(--text-sm);
   color: var(--text-muted);
@@ -1802,7 +1814,7 @@ hr.rule {
   width: 18px;
   height: 18px;
   min-width: 18px;
-  border: 1.5px solid rgba(13,31,76,0.25);
+  border: 1.5px solid var(--border-control);
   border-radius: 4px;
   background: #fff;
   cursor: pointer;
@@ -2098,8 +2110,8 @@ hr.rule {
 }
 
 .badge--warning {
-  background-color: var(--amber-100);
-  color: var(--amber-700);
+  background-color: var(--warning-100);
+  color: var(--warning-600);
 }
 
 .badge--teal {
@@ -2653,6 +2665,10 @@ hr.rule {
   background-color: rgba(255, 255, 255, 0.05);
   color: rgba(255, 255, 255, 0.9);
   text-decoration: none;
+}
+
+.app-sidebar :focus-visible {
+  outline-color: var(--focus-on-dark);
 }
 
 .app-sidebar__link.is-current {
@@ -5281,7 +5297,7 @@ hr.rule {
 .app .field__select {
   color: var(--app-ink);
   background-color: var(--app-bg);
-  border: 1px solid var(--app-border-strong);
+  border: 1px solid var(--border-control);
   box-shadow: none;
 }
 
@@ -5294,14 +5310,16 @@ hr.rule {
 .app .field__input:hover,
 .app .field__textarea:hover,
 .app .field__select:hover {
-  border-color: var(--app-ink-muted);
+  border-color: var(--border-control-hover);
 }
 
 .app .field__input:focus,
 .app .field__textarea:focus,
 .app .field__select:focus {
   border-color: var(--app-accent);
-  box-shadow: 0 0 0 3px var(--app-accent-bg);
+  /* 1px accent ring doubles the border to 2px (7:1 on white) inside a soft
+     halo — the halo alone (--app-accent-bg) was ~1.1:1 and read as no change. */
+  box-shadow: 0 0 0 1px var(--app-accent), 0 0 0 4px var(--app-accent-bg);
   background: var(--app-bg);
 }
 
@@ -5319,7 +5337,7 @@ hr.rule {
 }
 
 .app .field__file {
-  border: 1.5px dashed var(--app-border-strong);
+  border: 1.5px dashed var(--border-control);
   background: var(--app-bg-muted);
   color: var(--app-ink-muted);
 }
@@ -5332,7 +5350,7 @@ hr.rule {
 
 .app .checkbox input[type='checkbox'],
 .app .radio input[type='radio'] {
-  border: 1.5px solid var(--app-border-strong);
+  border: 1.5px solid var(--border-control);
   box-shadow: none;
 }
 
@@ -5452,6 +5470,16 @@ hr.rule {
   color: var(--negative-600);
   font-weight: 600;
   margin-top: 2px;
+}
+
+/* The .app control rules above share the specificity of the base
+   [aria-invalid] rule and come later, so they hid the red error border
+   inside the portal/admin. Restated here so invalid fields stay marked. */
+.app .field__input[aria-invalid='true'],
+.app .field__textarea[aria-invalid='true'],
+.app .field__select[aria-invalid='true'] {
+  border-color: var(--negative-600);
+  box-shadow: 0 0 0 1px var(--negative-600);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
