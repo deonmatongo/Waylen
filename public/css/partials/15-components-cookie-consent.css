@@ -218,6 +218,13 @@
   margin: 0;
 }
 
+/* Inputs in cells (admin/invoices/new line items) keep a usable width
+   instead of shrinking to fit 360px; the region scrolls instead. */
+.table-scroll > .table .field__input,
+.table-scroll > .table .field__select {
+  min-width: 8rem;
+}
+
 /* Cells stay on one line where they are short (amounts, dates, badges) so a
    narrow screen scrolls the table instead of crushing every column. */
 @media (max-width: 767px) {

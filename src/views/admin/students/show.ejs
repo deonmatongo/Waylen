@@ -114,25 +114,27 @@
   <% if (!student.applications.length) { %>
     <p class="panel__note">No applications yet.</p>
   <% } else { %>
-    <table class="table">
-      <thead>
-        <tr><th scope="col">Reference</th><th scope="col">Programme</th><th scope="col">Country</th><th scope="col">Stage</th><th scope="col">Outcome</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
-      </thead>
-      <tbody>
-        <% student.applications.forEach(function (application) { %>
-          <tr>
-            <td><code><%= application.reference %></code></td>
-            <td><%= application.programmeName || '—' %></td>
-            <td><%= application.country ? application.country.name : '—' %></td>
-            <td><%= stageLabels[application.stage] %></td>
-            <td><%= format.humaniseEnum(application.outcome) %></td>
-            <td class="table__actions">
-              <a class="link-button" href="/admin/applications/<%= application.id %>">Open</a>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Applications" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Reference</th><th scope="col">Programme</th><th scope="col">Country</th><th scope="col">Stage</th><th scope="col">Outcome</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          <% student.applications.forEach(function (application) { %>
+            <tr>
+              <td><code><%= application.reference %></code></td>
+              <td><%= application.programmeName || '—' %></td>
+              <td><%= application.country ? application.country.name : '—' %></td>
+              <td><%= stageLabels[application.stage] %></td>
+              <td><%= format.humaniseEnum(application.outcome) %></td>
+              <td class="table__actions">
+                <a class="link-button" href="/admin/applications/<%= application.id %>">Open</a>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   <% } %>
 </section>
 
@@ -142,32 +144,34 @@
   <% if (!student.documents.length) { %>
     <p class="panel__note">Nothing on file.</p>
   <% } else { %>
-    <table class="table">
-      <thead>
-        <tr><th scope="col">Type</th><th scope="col">File</th><th scope="col">Status</th><th scope="col">Source</th><th scope="col">Date</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
-      </thead>
-      <tbody>
-        <% student.documents.forEach(function (document) { %>
-          <tr>
-            <td><%= format.humaniseEnum(document.type) %></td>
-            <td>
-              <%= document.originalFilename %>
-              <small class="table__hint"><%= format.formatFileSize(document.sizeBytes) %></small>
-            </td>
-            <td>
-              <span class="badge badge--<%= document.status === 'APPROVED' ? 'positive' : document.status === 'NEEDS_CORRECTION' ? 'negative' : 'neutral' %>">
-                <%= format.humaniseEnum(document.status) %>
-              </span>
-            </td>
-            <td><%= document.isIssuedByWaylen ? 'Issued by Waylen' : 'Student upload' %></td>
-            <td><%= format.formatDate(document.createdAt) %></td>
-            <td class="table__actions">
-              <a class="link-button" href="/admin/documents/<%= document.id %>/view">View</a>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Documents" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Type</th><th scope="col">File</th><th scope="col">Status</th><th scope="col">Source</th><th scope="col">Date</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          <% student.documents.forEach(function (document) { %>
+            <tr>
+              <td><%= format.humaniseEnum(document.type) %></td>
+              <td>
+                <%= document.originalFilename %>
+                <small class="table__hint"><%= format.formatFileSize(document.sizeBytes) %></small>
+              </td>
+              <td>
+                <span class="badge badge--<%= document.status === 'APPROVED' ? 'positive' : document.status === 'NEEDS_CORRECTION' ? 'negative' : 'neutral' %>">
+                  <%= format.humaniseEnum(document.status) %>
+                </span>
+              </td>
+              <td><%= document.isIssuedByWaylen ? 'Issued by Waylen' : 'Student upload' %></td>
+              <td><%= format.formatDate(document.createdAt) %></td>
+              <td class="table__actions">
+                <a class="link-button" href="/admin/documents/<%= document.id %>/view">View</a>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   <% } %>
 </section>
 
@@ -198,44 +202,46 @@
   </form>
 
   <% if (student.contracts.length) { %>
-    <table class="table">
-      <thead>
-        <tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Date</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
-      </thead>
-      <tbody>
-        <% student.contracts.forEach(function (contract) { %>
-          <tr>
-            <td>
-              <%= contract.title %>
-              <small class="table__hint"><%= format.formatFileSize(contract.sizeBytes) %></small>
-            </td>
-            <td>
-              <span class="badge badge--<%= contract.status === 'ACTIVE' ? 'positive' : contract.status === 'CANCELLED' ? 'negative' : contract.status === 'AWAITING_SIGNATURE' ? 'warning' : 'neutral' %>">
-                <%= contractStatusLabels[contract.status] %>
-              </span>
-            </td>
-            <td><%= format.formatDate(contract.createdAt) %></td>
-            <td class="table__actions">
-              <a class="link-button" href="/admin/contracts/<%= contract.id %>/view">View</a>
-              <%# Cancelled and expired are terminal, so no further status change is offered. %>
-              <% if (contract.status !== 'CANCELLED' && contract.status !== 'EXPIRED') { %>
-              <form class="inline-form" method="post" action="/admin/contracts/<%= contract.id %>/status">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <select class="field__select" name="status">
-                  <% contractStatuses.forEach(function (option) { %>
-                    <option value="<%= option.value %>" <%= option.value === contract.status ? 'selected' : '' %>>
-                      <%= option.label %>
-                    </option>
-                  <% }) %>
-                </select>
-                <button class="link-button" type="submit">Update</button>
-              </form>
-              <% } %>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Contracts and agreements" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Date</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          <% student.contracts.forEach(function (contract) { %>
+            <tr>
+              <td>
+                <%= contract.title %>
+                <small class="table__hint"><%= format.formatFileSize(contract.sizeBytes) %></small>
+              </td>
+              <td>
+                <span class="badge badge--<%= contract.status === 'ACTIVE' ? 'positive' : contract.status === 'CANCELLED' ? 'negative' : contract.status === 'AWAITING_SIGNATURE' ? 'warning' : 'neutral' %>">
+                  <%= contractStatusLabels[contract.status] %>
+                </span>
+              </td>
+              <td><%= format.formatDate(contract.createdAt) %></td>
+              <td class="table__actions">
+                <a class="link-button" href="/admin/contracts/<%= contract.id %>/view">View</a>
+                <%# Cancelled and expired are terminal, so no further status change is offered. %>
+                <% if (contract.status !== 'CANCELLED' && contract.status !== 'EXPIRED') { %>
+                <form class="inline-form" method="post" action="/admin/contracts/<%= contract.id %>/status">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <select class="field__select" name="status">
+                    <% contractStatuses.forEach(function (option) { %>
+                      <option value="<%= option.value %>" <%= option.value === contract.status ? 'selected' : '' %>>
+                        <%= option.label %>
+                      </option>
+                    <% }) %>
+                  </select>
+                  <button class="link-button" type="submit">Update</button>
+                </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   <% } %>
 </section>
 
@@ -260,20 +266,22 @@
   <% if (!auditTrail.length) { %>
     <p class="panel__note">No recorded activity.</p>
   <% } else { %>
-    <table class="table">
-      <thead>
-        <tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Entity</th></tr>
-      </thead>
-      <tbody>
-        <% auditTrail.forEach(function (entry) { %>
-          <tr>
-            <td><%= format.formatDateTime(entry.createdAt) %></td>
-            <td><%= entry.actor ? entry.actor.fullName : 'System' %></td>
-            <td><%= format.humaniseEnum(entry.action) %></td>
-            <td><%= entry.entity %></td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Recent activity on this record" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Entity</th></tr>
+        </thead>
+        <tbody>
+          <% auditTrail.forEach(function (entry) { %>
+            <tr>
+              <td><%= format.formatDateTime(entry.createdAt) %></td>
+              <td><%= entry.actor ? entry.actor.fullName : 'System' %></td>
+              <td><%= format.humaniseEnum(entry.action) %></td>
+              <td><%= entry.entity %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   <% } %>
 </section>

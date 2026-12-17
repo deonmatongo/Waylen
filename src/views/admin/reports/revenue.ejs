@@ -4,18 +4,20 @@
   <% if (!report.byCategory.length) { %>
     <p class="panel__note">No invoiced revenue recorded yet.</p>
   <% } else { %>
-    <table class="table">
-      <thead><tr><th scope="col">Category</th><th scope="col">Line items</th><th scope="col">Total</th></tr></thead>
-      <tbody>
-        <% report.byCategory.forEach(function (row) { %>
-          <tr>
-            <td><%= format.humaniseEnum(row.category) %></td>
-            <td><%= row.count %></td>
-            <td><%= format.formatMoney(row.totalMinor) %></td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Invoiced revenue by category" tabindex="0">
+      <table class="table">
+        <thead><tr><th scope="col">Category</th><th scope="col">Line items</th><th scope="col">Total</th></tr></thead>
+        <tbody>
+          <% report.byCategory.forEach(function (row) { %>
+            <tr>
+              <td><%= format.humaniseEnum(row.category) %></td>
+              <td><%= row.count %></td>
+              <td><%= format.formatMoney(row.totalMinor) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   <% } %>
 </section>
 

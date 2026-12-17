@@ -41,22 +41,22 @@
   <% if (!partner.referrals.length) { %>
     <p class="panel__note">No referrals to this partner yet.</p>
   <% } else { %>
-    <table class="table">
+    <table class="table table--stacked">
       <thead>
         <tr><th scope="col">Student</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Converted</th><th scope="col">Commission</th></tr>
       </thead>
       <tbody>
         <% partner.referrals.forEach(function (referral) { %>
           <tr>
-            <td>
+            <td data-label="Student">
               <a href="/admin/students/<%= referral.studentProfile.id %>">
                 <%= referral.studentProfile.user.fullName %>
               </a>
             </td>
-            <td><%= format.humaniseEnum(referral.status) %></td>
-            <td><%= format.formatDate(referral.createdAt) %></td>
-            <td><%= format.formatDate(referral.convertedAt) %></td>
-            <td>
+            <td data-label="Status"><%= format.humaniseEnum(referral.status) %></td>
+            <td data-label="Created"><%= format.formatDate(referral.createdAt) %></td>
+            <td data-label="Converted"><%= format.formatDate(referral.convertedAt) %></td>
+            <td data-label="Commission">
               <%= referral.commissionAmountMinor
                     ? format.formatMoney(referral.commissionAmountMinor, referral.commissionCurrency || format.DEFAULT_CURRENCY)
                     : '—' %>

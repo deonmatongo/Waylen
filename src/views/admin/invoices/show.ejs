@@ -53,14 +53,14 @@
       <div><dt>Due</dt><dd><%= format.formatDate(invoice.dueAt) %></dd></div>
     </dl>
 
-    <table class="table">
+    <table class="table table--stacked">
       <thead><tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Total</th></tr></thead>
       <tbody>
         <% invoice.lineItems.forEach(function (item) { %>
           <tr>
-            <td><%= item.description %></td>
-            <td><%= item.quantity %></td>
-            <td><%= format.formatMoney(item.totalMinor, invoice.currency) %></td>
+            <td data-label="Description"><%= item.description %></td>
+            <td data-label="Qty"><%= item.quantity %></td>
+            <td data-label="Total"><%= format.formatMoney(item.totalMinor, invoice.currency) %></td>
           </tr>
         <% }) %>
       </tbody>
@@ -104,41 +104,43 @@
     <% if (invoice.payments.length) { %>
       <hr class="rule">
       <h2 class="panel__title">Payment history</h2>
-      <table class="table">
-        <thead><tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Reference</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>
-          <% invoice.payments.forEach(function (payment) { %>
-            <tr>
-              <td><%= format.formatDate(payment.paidAt || payment.createdAt) %></td>
-              <td><%= format.humaniseEnum(payment.method) %></td>
-              <td>
-                <%= format.formatMoney(payment.amountMinor, payment.currency) %>
-                <% if (payment.refundedMinor > 0) { %>
-                  <br><small>Refunded <%= format.formatMoney(payment.refundedMinor, payment.currency) %></small>
-                <% } %>
-              </td>
-              <td>
-                <%= format.humaniseEnum(payment.status) %>
-                <%- include('_dispute-badge', { dispute: disputes[payment.id] }) %>
-              </td>
-              <td><%= payment.manualReference || payment.providerReference || '—' %></td>
-              <td>
-                <% const refundable = payment.amountMinor - payment.refundedMinor; %>
-                <% if (payment.status === 'SUCCEEDED' && payment.provider && refundable > 0 && ['ADMIN_STAFF', 'SUPER_ADMIN'].includes(currentUser.role)) { %>
-                  <form class="inline-form" method="post" action="/admin/invoices/payments/<%= payment.id %>/refund"
-                        data-confirm="Refund this payment through <%= payment.provider %>? This cannot be undone." data-confirm-label="Refund payment">
-                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                    <label class="visually-hidden" for="refund-<%= payment.id %>">Refund amount in cents (up to <%= refundable %>)</label>
-                    <input class="field__input" type="number" id="refund-<%= payment.id %>" name="amountMinor"
-                           min="1" max="<%= refundable %>" step="1" value="<%= refundable %>" required>
-                    <button class="button button--ghost" type="submit">Refund</button>
-                  </form>
-                <% } %>
-              </td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
+      <div class="table-scroll" role="region" aria-label="Payment history" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Reference</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+            <% invoice.payments.forEach(function (payment) { %>
+              <tr>
+                <td><%= format.formatDate(payment.paidAt || payment.createdAt) %></td>
+                <td><%= format.humaniseEnum(payment.method) %></td>
+                <td>
+                  <%= format.formatMoney(payment.amountMinor, payment.currency) %>
+                  <% if (payment.refundedMinor > 0) { %>
+                    <br><small>Refunded <%= format.formatMoney(payment.refundedMinor, payment.currency) %></small>
+                  <% } %>
+                </td>
+                <td>
+                  <%= format.humaniseEnum(payment.status) %>
+                  <%- include('_dispute-badge', { dispute: disputes[payment.id] }) %>
+                </td>
+                <td><%= payment.manualReference || payment.providerReference || '—' %></td>
+                <td>
+                  <% const refundable = payment.amountMinor - payment.refundedMinor; %>
+                  <% if (payment.status === 'SUCCEEDED' && payment.provider && refundable > 0 && ['ADMIN_STAFF', 'SUPER_ADMIN'].includes(currentUser.role)) { %>
+                    <form class="inline-form" method="post" action="/admin/invoices/payments/<%= payment.id %>/refund"
+                          data-confirm="Refund this payment through <%= payment.provider %>? This cannot be undone." data-confirm-label="Refund payment">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <label class="visually-hidden" for="refund-<%= payment.id %>">Refund amount in cents (up to <%= refundable %>)</label>
+                      <input class="field__input" type="number" id="refund-<%= payment.id %>" name="amountMinor"
+                             min="1" max="<%= refundable %>" step="1" value="<%= refundable %>" required>
+                      <button class="button button--ghost" type="submit">Refund</button>
+                    </form>
+                  <% } %>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
     <% } %>
   </section>
 </div>

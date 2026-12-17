@@ -43,32 +43,34 @@
     <h2 class="panel__title">Line items</h2>
     <% if (errors.lineItems) { %><p class="field__error"><%= errors.lineItems[0] %></p><% } %>
 
-    <table class="table">
-      <thead>
-        <tr>
-          <th scope="col">Description</th><th scope="col">Qty</th>
-          <th scope="col">Unit price (in cents)</th><th scope="col">Category</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% for (let i = 0; i < 6; i++) { %>
+    <div class="table-scroll" role="region" aria-label="Invoice line items" tabindex="0">
+      <table class="table">
+        <thead>
           <tr>
-            <td>
-              <input class="field__input" type="text" name="description[]" placeholder="e.g. Application fee">
-            </td>
-            <td>
-              <input class="field__input" type="number" name="quantity[]" min="1" value="1">
-            </td>
-            <td>
-              <input class="field__input" type="number" name="unitPriceMinor[]" min="0">
-            </td>
-            <td>
-              <input class="field__input" type="text" name="category[]" placeholder="Optional">
-            </td>
+            <th scope="col">Description</th><th scope="col">Qty</th>
+            <th scope="col">Unit price (in cents)</th><th scope="col">Category</th>
           </tr>
-        <% } %>
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          <% for (let i = 0; i < 6; i++) { %>
+            <tr>
+              <td>
+                <input class="field__input" type="text" name="description[]" placeholder="e.g. Application fee">
+              </td>
+              <td>
+                <input class="field__input" type="number" name="quantity[]" min="1" value="1">
+              </td>
+              <td>
+                <input class="field__input" type="number" name="unitPriceMinor[]" min="0">
+              </td>
+              <td>
+                <input class="field__input" type="text" name="category[]" placeholder="Optional">
+              </td>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
     <p class="field__hint">Blank rows are ignored. Prices are in minor units — 5000 means €50.00.</p>
 
     <button class="button button--primary" type="submit">Create invoice</button>
