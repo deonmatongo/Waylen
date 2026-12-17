@@ -2,5 +2,7 @@
   Renders CMS rich text unescaped. Content is sanitised on write; `safeHtml`
   (res.locals, from utils/sanitize) re-sanitises at render so rows saved
   before that existed can't reach the page either. Expects `html`.
+  If `safeHtml` is somehow missing (a render outside the request pipeline),
+  fail safe: escape the content rather than emit it raw.
 %>
-<%- typeof safeHtml === 'function' ? safeHtml(html) : html %>
+<% if (typeof safeHtml === 'function') { %><%- safeHtml(html) %><% } else { %><%= html %><% } %>
