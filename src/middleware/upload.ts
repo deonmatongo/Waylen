@@ -4,6 +4,10 @@
  * Files are buffered in memory and handed to the storage service, which
  * encrypts before writing (PRD §8.2). They are deliberately never written
  * straight into a web-served directory.
+ *
+ * Size: Vercel rejects request bodies over 4.5 MB before they reach the
+ * function, so the per-file limit is capped at 4 MB there (env.ts). Bigger
+ * files need direct-to-S3 presigned uploads (docs/runbook-production.md).
  */
 import multer from 'multer';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
@@ -104,9 +108,19 @@ export function verifyUploadedFiles(req: Request): void {
   }
 }
 
+/** The message shown when a file exceeds the per-file upload limit. */
+export function fileTooLargeMessage(maxMb: number = env.MAX_UPLOAD_SIZE_MB): string {
+  return `That file is too large (max ${maxMb} MB). Please upload a smaller file or compress it first.`;
+}
+
 function withVerification(handler: RequestHandler): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     handler(req, res, (err?: unknown) => {
+      // Multer reports an oversize file as a bare MulterError, which the error
+      // handler would otherwise answer with a fixed (and wrong) limit.
+      if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+        return next(new ValidationError(fileTooLargeMessage()));
+      }
       if (err) return next(err);
       try {
         verifyUploadedFiles(req);

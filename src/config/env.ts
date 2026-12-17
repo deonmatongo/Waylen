@@ -55,7 +55,10 @@ const schema = z.object({
 
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_PATH: z.string().default('./storage/documents'),
-  MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().default(15),
+  // Per-file limit. Vercel rejects any request body over 4.5 MB before it
+  // reaches the function, so the default (and the ceiling on Vercel, see
+  // `resolveMaxUploadMb`) is 4. Larger files need presigned S3 uploads.
+  MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().default(4),
 
   S3_ENDPOINT: z.string().optional(),
   S3_REGION: z.string().optional(),
@@ -112,6 +115,29 @@ const schema = z.object({
   MFA_REQUIRED_FOR_STAFF: bool.default('false'),
 });
 
+/**
+ * Vercel's hard cap on a serverless request body is 4.5 MB; a multipart body
+ * carrying a file of N MB is slightly larger than N, so 4 is the largest
+ * whole-MB per-file limit that can actually reach the function.
+ */
+export const VERCEL_MAX_UPLOAD_MB = 4;
+
+/**
+ * The upload limit actually enforced. On Vercel a configured value above
+ * VERCEL_MAX_UPLOAD_MB is clamped rather than failing boot: the platform
+ * would reject those bodies with a bare 413 anyway, and refusing to boot over
+ * it would take the whole site down for a cosmetic misconfiguration.
+ */
+export function resolveMaxUploadMb(
+  configuredMb: number,
+  options: { onVercel: boolean },
+): { mb: number; clamped: boolean } {
+  if (options.onVercel && configuredMb > VERCEL_MAX_UPLOAD_MB) {
+    return { mb: VERCEL_MAX_UPLOAD_MB, clamped: true };
+  }
+  return { mb: configuredMb, clamped: false };
+}
+
 // Case-insensitive substrings that mark a copied-from-.env.example or test value.
 const PLACEHOLDER_MARKERS = ['replace-me', 'changeme', 'test-'];
 
@@ -125,6 +151,13 @@ const refined = schema.superRefine((data, ctx) => {
   }
 
   if (data.NODE_ENV === 'production') {
+    if (!data.SENTRY_DSN) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SENTRY_DSN'],
+        message: 'SENTRY_DSN is required in production so unexpected errors are reported',
+      });
+    }
     if (!data.APP_URL.startsWith('https://')) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -244,6 +277,16 @@ if (!parsed.success) {
 
 const raw = parsed.data;
 
+const upload = resolveMaxUploadMb(raw.MAX_UPLOAD_SIZE_MB, { onVercel: Boolean(process.env.VERCEL) });
+if (upload.clamped) {
+  // The logger is built from this module, so it isn't available yet.
+  // eslint-disable-next-line no-console
+  console.warn(
+    `MAX_UPLOAD_SIZE_MB=${raw.MAX_UPLOAD_SIZE_MB} exceeds Vercel's 4.5 MB request body limit; ` +
+      `clamped to ${upload.mb} MB. Larger uploads need presigned S3 uploads (see docs/runbook-production.md).`,
+  );
+}
+
 export const env = {
   ...raw,
   isProduction: raw.NODE_ENV === 'production',
@@ -252,7 +295,8 @@ export const env = {
   trustedOrigins: raw.TRUSTED_ORIGINS.split(',')
     .map((s) => s.trim())
     .filter(Boolean),
-  maxUploadBytes: raw.MAX_UPLOAD_SIZE_MB * 1024 * 1024,
+  MAX_UPLOAD_SIZE_MB: upload.mb,
+  maxUploadBytes: upload.mb * 1024 * 1024,
   documentEncryptionKey: Buffer.from(raw.DOCUMENT_ENCRYPTION_KEY, 'base64'),
 } as const;
 

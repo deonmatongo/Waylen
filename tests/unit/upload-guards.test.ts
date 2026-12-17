@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
-import { singleDocument } from '../../src/middleware/upload.js';
+import { fileTooLargeMessage, singleDocument } from '../../src/middleware/upload.js';
 import { contentDisposition, sendStoredFile } from '../../src/utils/fileResponse.js';
 import { env } from '../../src/config/env.js';
 
@@ -19,8 +19,10 @@ function uploadApp() {
   app.post('/upload', singleDocument, (req: Request, res: Response) => {
     res.json({ mimetype: req.file?.mimetype, size: req.file?.size });
   });
-  app.use((err: { statusCode?: number; code?: string }, _req: Request, res: Response, _next: NextFunction) => {
-    res.status(err.statusCode ?? (err.code?.startsWith('LIMIT_') ? 422 : 500)).json({ code: err.code ?? 'app-error' });
+  app.use((err: { statusCode?: number; code?: string; message?: string }, _req: Request, res: Response, _next: NextFunction) => {
+    res
+      .status(err.statusCode ?? (err.code?.startsWith('LIMIT_') ? 422 : 500))
+      .json({ code: err.code ?? 'app-error', message: err.message });
   });
   return app;
 }
@@ -68,11 +70,11 @@ describe('spoofed uploads through the real middleware', () => {
     expect((await send(Buffer.from('<svg onload=alert(1)>'), 'a.svg', 'image/svg+xml')).status).toBe(422);
   });
 
-  it('rejects a file over the size limit', async () => {
+  it('rejects a file over the size limit with a friendly message', async () => {
     const big = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(env.maxUploadBytes + 1)]);
     const res = await send(big, 'huge.pdf', 'application/pdf');
     expect(res.status).toBe(422);
-    expect(res.body.code).toBe('LIMIT_FILE_SIZE');
+    expect(res.body.message).toBe(fileTooLargeMessage(env.MAX_UPLOAD_SIZE_MB));
   });
 
   it('rejects an upload on an unexpected field name', async () => {

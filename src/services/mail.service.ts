@@ -76,13 +76,19 @@ function getTransporter(): Transporter {
     // Development default: nothing leaves the machine, mail is logged instead.
     transporter = nodemailer.createTransport({ jsonTransport: true });
   } else {
+    // A pooled transport keeps SMTP sockets open between sends. On Vercel the
+    // instance is frozen between invocations, so those sockets go stale and
+    // the next send fails or hangs. Open a connection per message there, with
+    // timeouts short enough to stay inside the 30s function limit.
+    const onVercel = Boolean(process.env.VERCEL);
     transporter = nodemailer.createTransport({
       host: env.MAIL_HOST,
       port: env.MAIL_PORT,
       secure: env.MAIL_SECURE,
       auth: env.MAIL_USER ? { user: env.MAIL_USER, pass: env.MAIL_PASSWORD } : undefined,
-      pool: true,
-      maxConnections: 5,
+      ...(onVercel
+        ? { pool: false, connectionTimeout: 5_000, greetingTimeout: 5_000, socketTimeout: 10_000 }
+        : { pool: true, maxConnections: 5 }),
     });
   }
 

@@ -20,7 +20,7 @@ afterEach(() => {
   }
 });
 
-describe('without SENTRY_DSN (every environment today)', () => {
+describe('without SENTRY_DSN (allowed outside production)', () => {
   it('initializes cleanly without throwing, and never touches the Sentry client', async () => {
     vi.resetModules();
     delete process.env.SENTRY_DSN;
@@ -112,5 +112,42 @@ describe('with a configured SENTRY_DSN (mocked client, no real network call)', (
 
     captureUnexpectedError(new Error('reported when called'));
     expect(captureExceptionMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes captured events (and only when something is pending)', async () => {
+    vi.resetModules();
+    process.env.SENTRY_DSN = 'https://examplePublicKey@o0.ingest.sentry.io/0';
+
+    const flushMock = vi.fn(() => Promise.resolve(true));
+    vi.doMock('@sentry/node', () => ({ init: vi.fn(), captureException: vi.fn(), flush: flushMock }));
+
+    const { initSentry, captureUnexpectedError, flushSentry, hasUnflushedEvents } = await import(
+      '../../src/config/sentry.js'
+    );
+    initSentry();
+
+    await flushSentry();
+    expect(flushMock).not.toHaveBeenCalled();
+
+    captureUnexpectedError(new Error('boom'));
+    expect(hasUnflushedEvents()).toBe(true);
+    await flushSentry(1500);
+    expect(flushMock).toHaveBeenCalledWith(1500);
+    expect(hasUnflushedEvents()).toBe(false);
+  });
+
+  it('never throws from flush, even if the transport does', async () => {
+    vi.resetModules();
+    process.env.SENTRY_DSN = 'https://examplePublicKey@o0.ingest.sentry.io/0';
+    vi.doMock('@sentry/node', () => ({
+      init: vi.fn(),
+      captureException: vi.fn(),
+      flush: vi.fn(() => Promise.reject(new Error('network'))),
+    }));
+
+    const { initSentry, captureUnexpectedError, flushSentry } = await import('../../src/config/sentry.js');
+    initSentry();
+    captureUnexpectedError(new Error('boom'));
+    await expect(flushSentry()).resolves.toBeUndefined();
   });
 });
