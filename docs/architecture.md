@@ -49,7 +49,12 @@ is for. Progressive enhancement covers the rest.
 
 ```
                           ┌──────────────────────────────┐
- request ───────────────► │ helmet · compression         │
+ request ───────────────► │ helmet · logging · compress  │
+                          └──────────────┬───────────────┘
+                                         ├──► /webhooks/*  raw body, signature-verified
+                                         ├──► /cron/*      bearer CRON_SECRET
+                                         ▼
+                          ┌──────────────────────────────┐
                           │ body parsers · rate limit    │
                           └──────────────┬───────────────┘
                                          ▼
@@ -58,20 +63,20 @@ is for. Progressive enhancement covers the rest.
                           └──────────────┬───────────────┘
                                          ▼
                           ┌──────────────────────────────┐
-                          │ session (Postgres) → flash   │
+                          │ session (signed cookie +     │
+                          │ sessions row) → flash        │
                           │ → CSRF → view locals         │
                           └──────────────┬───────────────┘
+                                         ├──► /healthz, /readyz
                                          ▼
-        ┌────────────────────────────────┼────────────────────────────────┐
-        ▼                                ▼                                ▼
- /webhooks/*                      loadCurrentUser                    /healthz
- signature-verified                attaches req.currentUser
- session-free, raw body                  │
-                                         ▼
+                                  loadCurrentUser
+                              attaches req.currentUser
+                                         │
                     ┌────────────────────┼────────────────────┐
                     ▼                    ▼                    ▼
               /portal/*              /admin/*            public routes
-       requireAuth + Student    requireStaff + role        anonymous
+       requireAuth + Student    requireStaff + 2FA         anonymous
+                                + role
                     │                    │                    │
                     └────────────────────┼────────────────────┘
                                          ▼
@@ -80,7 +85,7 @@ is for. Progressive enhancement covers the rest.
 
 Two ordering decisions carry weight:
 
-- **Webhooks mount before the session middleware.** A payment provider has no cookie and no CSRF token; it authenticates by signature over the *raw* body. Parsing that body as JSON first would destroy the signature.
+- **Webhooks and crons mount before the body parsers and the session middleware** (`src/app.ts:104-105`). A payment provider has no cookie and no CSRF token; it authenticates by signature over the *raw* body. Parsing that body as JSON first would destroy the signature. Vercel Cron authenticates with `Authorization: Bearer $CRON_SECRET`.
 - **Public routes mount last.** They own catch-all slugs (`/countries/:slug`), so `/portal` and `/admin` must claim their prefixes first.
 
 ---
@@ -175,6 +180,13 @@ static root. Reads go through a controller that checks access first and sets
 `listForStudent` and `list` — there is deliberately no `update` or `delete`. An
 audit log that can be edited is not an audit log.
 
+The `audit()` route middleware (`src/middleware/audit.ts`) writes its entry
+**before** the response is released: `res.end` waits for the insert, for at
+most 3s (`AUDIT_WRITE_TIMEOUT_MS`). On Vercel the function can be frozen as
+soon as the response is sent, so a fire-and-forget write could be lost. A
+failed or hung write is logged and the response still goes out. Error
+responses (status ≥ 400) are not audited.
+
 `recordUpdate` stores only changed fields, so a form posting back forty
 unchanged values does not produce forty lines of noise. Sensitive keys are
 redacted before the write, not just at the logger.
@@ -185,6 +197,25 @@ redacted before the write, not just at the logger.
 matching nothing rather than everything. `requireRole` uses an explicit
 allow-list. `assertCanAccessStudent` re-checks per record, because route-level
 role checks cannot express "their own students".
+
+### Sessions, CSRF and staff 2FA
+
+The session is a single signed cookie (`src/middleware/session.ts`) that
+carries the id of a `sessions` row. `loadCurrentUser` checks that row on
+every request, so logout and "reset MFA" revoke individual sessions. A
+password change invalidates everything issued before `passwordChangedAt`.
+
+CSRF uses the double-submit pattern (`csrf-csrf`, `src/middleware/csrf.ts`).
+Each token is bound to the session id. After login the session id changes,
+so the anonymous CSRF cookie no longer matches: the first page rendered after
+login **re-issues the CSRF cookie** (`generateToken(..., validateOnReuse:
+false)`) instead of raising a CSRF error. A client (or a test) must keep that
+new cookie together with the token from the same page. Multipart forms send
+the token as `?_csrf=` because the check runs before `multer`.
+
+Staff 2FA is mandatory in production (`src/middleware/mfaRequired.ts`), and
+every `/admin` route sends unenrolled staff to `/account/security`. Recovery
+and break-glass: `runbook-production.md` §10–11.
 
 ### Error mapping
 
@@ -214,49 +245,127 @@ No code change is needed.
 
 ---
 
-## 6. Things that will need attention
+## 6. Serverless constraints and things that will need attention
 
-Ordered by when they will bite.
+The production target is Vercel: one function (`api/index.js`),
+`maxDuration: 30`s. Operational detail is in
+[`runbook-production.md`](runbook-production.md) §2.
 
-### Before a second instance
+### Uploads: 4 MB on Vercel
 
-- **Sessions** are Postgres-backed and fine, but **rate limits are per-process** (`express-rate-limit` default store). Two replicas means double the effective limit. Move to Redis.
-- **Scheduled jobs run in-process** via `setInterval`. N replicas means N executions of the reminder sweep — students would get duplicate emails. Add a Postgres advisory-lock guard or move to an external scheduler. Flagged inline in `src/jobs/index.ts`.
+Vercel rejects request bodies over 4.5 MB before the function runs.
+`MAX_UPLOAD_SIZE_MB` defaults to 4, and on Vercel any higher value is
+clamped to 4 with a boot warning (`resolveMaxUploadMb`, `src/config/env.ts`).
+Oversize files get a 422 "That file is too large (max N MB)". Because the
+limit covers the whole request, `public/js/app.js` sums the selected files
+before submit and blocks the form inline when the total exceeds
+`data-max-total-bytes` (default 4 MB). Bigger files need presigned S3 uploads
+(not built).
 
-### Before launch
+### Scheduled jobs: crons, batching and time budgets
 
-- **S3 driver is a stub.** Local disk is fine for development; production needs object storage with versioning and lifecycle rules.
-- **Payment webhooks verify signatures but do not yet process events.** They must be idempotent — providers deliver more than once.
-- **Microsoft Graph client is a stub** that issues placeholder Teams links in development. Appointment confirmation already degrades gracefully when it fails, so this is not blocking.
-- **Availability is a fixed working pattern**, not real counsellor calendars. Fine for launch; replace with Graph free/busy in Phase 2.
+On Vercel, `vercel.json` `crons` call `/cron/*` (appointment and webinar
+reminders, overdue invoices, retention, and notification retry every 6
+hours, which needs the Pro plan). The in-process `setInterval` scheduler in
+`src/jobs/index.ts` runs only for a long-lived `npm start` server, and
+`main()` never runs on serverless. It is **not** guarded against several
+instances, so add an advisory lock before scaling a long-lived deployment
+out.
+
+The reminder sweeps (appointment and webinar reminders, overdue invoices)
+use `runSweep` in `src/jobs/batch.ts`. It fetches batches of 100 and keeps
+fetching until the backlog is empty, skipping ids already attempted. It runs
+5 items at a time, starts no new item after a **12s** budget, and abandons
+each item after **8s**. Worst case is about 23s, inside the 30s limit
+(`MAX_RUN_MS` is asserted in tests). For appointment and webinar reminders,
+a timeout releases the item's claim so the next run retries it. Overdue
+invoices do not release the claim: a timed-out invoice is reminded again
+after the 3-day interval (`src/jobs/billing.job.ts:38-40`). A send that
+completes after its timeout re-stamps the row, so the failure mode is a
+duplicate reminder, not a lost one. When time remains, the overdue-invoices
+cron also expires abandoned checkouts and reconciles refunded invoice
+balances.
+
+Notification retry is different. `notificationService.retryFailed` makes a
+single query and handles at most 50 due emails per run through `runBatch`,
+with the same concurrency and time limits. It does not refetch, and
+`/cron/notification-retry` returns only `{ ok, sent, failed }`.
+
+### Other serverless behaviour
+
+- **Rate limits** use a shared Upstash Redis store, required in production
+  (`src/middleware/rateLimit.ts`). Without it, each instance counts on its
+  own.
+- **Cold start**: a failed database connect answers 503 with `Retry-After`
+  and is retried on the next request. It is not cached for the life of the
+  instance.
+- **SMTP** opens a fresh connection per message on Vercel, with short
+  timeouts. Pooled sockets go stale while an instance is frozen.
+
+### Still open
+
+- **Microsoft Graph** issues real Teams meetings and reads free/busy when
+  the `MS_GRAPH_*` variables are set. Otherwise a stub issues placeholder
+  links (`src/services/teams.service.ts`).
+- **Paystack and Flutterwave** have no refund or dispute webhook handlers.
+  Only Stripe's are handled (`src/controllers/webhooks/payment.controller.ts`).
+- **No image pipeline.** `sharp` is installed but unused.
 
 ### Known simplifications
 
-- **The CMS edits raw HTML.** Resource and country bodies are rendered with `<%- %>`. That is XSS-by-design for trusted staff authors — acceptable while only Waylen staff can write content, but it must be sanitised or moved to a structured editor before any external author gets access.
-- **Search is `ILIKE`.** Adequate to a few thousand rows. Move to Postgres full-text (`tsvector`) when the Learning Hub grows.
-- **No image pipeline yet.** `sharp` is installed but unused; uploads are served at original size. Add resizing before the photography-heavy pages ship (PRD §7 wants editorial-standard imagery *and* fast loading).
+- **CMS rich text** is rendered with `<%- %>`, but it is sanitised to an allow-list on write (validators) and again on render (`safeHtml`, `src/utils/sanitize.ts`). If `safeHtml` is missing, the partial escapes instead.
+- **Search** uses Prisma `contains` (`LIKE`). Move to Postgres full-text (`tsvector`) when the Learning Hub grows.
 
 ---
 
 ## 7. Testing
 
-`tests/unit` covers pure logic — formatting, crypto, validators, stage ordering.
-No database, fast, run on every change.
+`tests/unit` covers pure logic: formatting, crypto, validators, stage
+ordering, batch budgets and hosting limits. It needs no database.
 
-`tests/integration` mounts the real app with supertest. `createApp()` is
-exported without listening precisely for this. The current suite covers what
-needs no database: rendering, access-control redirects, CSRF rejection, feature
-gating.
+`tests/integration` mounts the real app (`createApp()` is exported without
+listening) with supertest **against a real PostgreSQL database**: auth flows,
+CSRF, student isolation, counsellor scoping, insurance, partner referrals,
+feature gating and the webhook mount. Without a reachable database these
+tests fail.
 
-The database-backed cases that matter most are listed in
-[`../tests/integration/README.md`](../tests/integration/README.md), ordered by
-how much damage a regression would do. The top three:
+**CI** (`.github/workflows/ci.yml`) starts a `postgres:16` service, applies
+the migrations, checks that they match `schema.prisma`
+(`prisma migrate diff --exit-code`), builds, and runs `npm test`.
 
-1. A counsellor cannot open a student who is not assigned to them.
-2. No public response contains an institution name.
-3. Student A cannot download student B's document, even with a valid session and a guessed id.
+**Locally**, point the tests at a throwaway database. `tests/setup.ts` uses
+`TEST_DATABASE_URL` when it is set, and ignores a non-local `DATABASE_URL`
+from `.env`. It also refuses a remote database whose name does not contain
+"test". Prisma CLI commands read `DATABASE_URL`/`DIRECT_URL`, not
+`TEST_DATABASE_URL`, so set all three when migrating. This is the env block
+from CI:
 
-Two bugs were caught by writing the smoke suite, both now regression-tested:
-view locals not defaulting `currentUser` (EJS throws on unset locals), and
-`flashMiddleware` marking every session dirty — which would have written a
-session row to Postgres for every anonymous visitor to the public site.
+```bash
+# A throwaway database, e.g. the same image CI uses:
+docker run -d --name waylen-test-db -p 5432:5432 \
+  -e POSTGRES_USER=waylen -e POSTGRES_PASSWORD=waylen -e POSTGRES_DB=waylen_test postgres:16
+
+export NODE_ENV=test
+export APP_URL=http://localhost:3000
+export MAIL_FROM_ADDRESS=ci@waylen.test
+export MAIL_DRIVER=console
+export SESSION_SECRET=test-session-secret-at-least-32-characters-long
+export CSRF_SECRET='test-csrf-secret-at-least-32-characters-long!!'
+export JWT_SECRET='test-jwt-secret-at-least-32-characters-long!!!!'
+export DOCUMENT_ENCRYPTION_KEY=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
+export DATABASE_URL='postgresql://waylen:waylen@localhost:5432/waylen_test?schema=public'
+export DIRECT_URL="$DATABASE_URL"
+export TEST_DATABASE_URL="$DATABASE_URL"
+
+npx prisma migrate deploy
+npm test
+```
+
+With an existing local Postgres, `createdb waylen_test` instead and adjust
+the user and password in the URL. Never point
+these variables at a development or hosted database: the tests create and
+delete rows.
+
+Two bugs were caught by writing the first smoke suite, and both are now
+regression-tested: view locals did not default `currentUser` (EJS throws on
+unset locals), and `flashMiddleware` marked every session dirty.

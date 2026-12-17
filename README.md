@@ -9,24 +9,20 @@ A server-rendered MVC platform built to the specification in
 
 ## Status
 
-This is a **scaffold**, not a finished product. What that means concretely:
+Pre-launch hardening. Core flows work end to end, and the launch go/no-go
+list is [`docs/launch-checklist.md`](docs/launch-checklist.md). What is done,
+in progress and deferred: [`docs/roadmap.md`](docs/roadmap.md).
 
 | Area | State |
 | --- | --- |
-| Data model | **Complete** — 26 models and 21 enums, every PRD entity including `Partner` and `Referral` (§6.3) |
-| Routing | **Complete** — 160 routes across the three layers |
-| Auth, RBAC, sessions, CSRF | **Working** |
-| Document Centre (upload, encrypt, review, issue, download) | **Working** |
-| Application lifecycle & Progress Tracker | **Working** |
-| Notifications & email | **Working** (console driver in dev) |
-| Audit trail | **Working** |
-| Public website | **Renders**; long-form copy comes from the CMS |
-| Payments, insurance, partner directory, community | **Scaffolded** behind feature flags — see [Phasing](#phasing) |
-| Privacy policy & terms | **Deliberately empty** — needs legal counsel |
-
-Screens whose backing feature lands in a later phase display a visible
-"Scaffolded" notice, so nothing looks finished when it isn't. Code that is
-intentionally incomplete is marked `TODO(phase-N)`.
+| Data model | 32 models and 24 enums, including `Partner` and `Referral` (PRD §6.3) |
+| Auth, RBAC, revocable sessions, CSRF, staff 2FA (mandatory in production) | **Working** |
+| Document Centre (upload, encrypt, review, issue, download) | **Working**, 4 MB per upload on Vercel |
+| Applications, progress tracker, appointments (Teams via Graph) | **Working** |
+| CMS, countries, webinars, partner directory, referrals | **Working** |
+| Invoices and payments (Stripe, Paystack, Flutterwave, manual) | **Working** behind `FEATURE_PAYMENTS`. Webhooks are processed; see the runbook |
+| Notifications, email, audit trail, retention | **Working** |
+| Privacy policy and terms | Published text, **awaiting legal review** |
 
 ---
 
@@ -36,7 +32,7 @@ The PRD (§8.3) invites a recommendation rather than prescribing one. This is it
 
 | Choice | Reason |
 | --- | --- |
-| **Node 20 + TypeScript** | One language across the stack; strict mode catches the class of bug that matters most when handling identity documents. |
+| **Node 22 + TypeScript** | One language across the stack; strict mode catches the class of bug that matters most when handling identity documents. |
 | **Express + EJS (server-rendered)** | §8.1 requires an SEO-friendly structure for Country and Learning Hub content. Server-rendered HTML is indexable by default and fast on the low-end phones most users will arrive on (§7). A React SPA would fight both requirements. |
 | **One codebase, three route trees** | §8.3 asks whether website and portal should be separate apps. They share one student identity, one brand and one session — splitting them would mean building SSO and a shared design system to solve a problem we do not have. Boundaries are enforced by `src/routes/{public,portal,admin}` and RBAC, not by separate deployments. |
 | **PostgreSQL + Prisma** | Relational data with real integrity requirements (an application cannot outlive its student). Prisma gives typed queries and reviewable migrations. |
@@ -45,14 +41,14 @@ The PRD (§8.3) invites a recommendation rather than prescribing one. This is it
 ### When to revisit
 
 - **The portal grows genuinely interactive** (live document annotation, chat) → add islands (Alpine/htmx) to the existing pages before considering an SPA.
-- **Sustained traffic beyond one instance** → move sessions and rate limits to Redis (both are noted inline), and move the in-process jobs to a real scheduler.
+- **Running a long-lived server with more than one instance** → the in-process `setInterval` jobs (`src/jobs/index.ts`) need an advisory lock or an external scheduler. On Vercel, crons already drive them, and rate limits already use the shared Upstash store.
 - **Native mobile apps** (Phase 4) → extract a JSON API alongside the HTML routes; the service layer is already free of Express types, so this is additive.
 
 ---
 
 ## Getting started
 
-Requires Node 20+ and PostgreSQL 14+.
+Requires Node 22+ (see `.nvmrc`) and PostgreSQL 14+.
 
 ```bash
 npm install
@@ -64,13 +60,15 @@ Create your environment file and fill it in:
 cp .env.example .env
 ```
 
-Generate the three secrets it needs:
+Generate the secrets it needs:
 
 ```bash
 openssl rand -base64 48
 ```
 
-`SESSION_SECRET` and `CSRF_SECRET` each need one of those. `DOCUMENT_ENCRYPTION_KEY` needs a 32-byte key:
+`SESSION_SECRET`, `CSRF_SECRET` and `JWT_SECRET` each need one of those
+(at least 32 characters). `APP_URL`, `DATABASE_URL`, `DIRECT_URL` (the same
+URL locally) and `MAIL_FROM_ADDRESS` are also required. `DOCUMENT_ENCRYPTION_KEY` needs a 32-byte key:
 
 ```bash
 openssl rand -base64 32
@@ -112,11 +110,32 @@ command (all share one obvious development password).
 | `npm start` | Run the built app |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
-| `npm test` | Vitest |
+| `npm test` | Vitest: unit + integration (integration needs Postgres, see below) |
 | `npm run db:migrate` | Create and apply a migration |
 | `npm run db:seed` | Seed development data (idempotent) |
 | `npm run db:studio` | Prisma Studio |
+| `npm run db:migrate:deploy` | Apply existing migrations (no new ones) |
 | `npm run db:reset` | Drop, re-migrate, re-seed |
+| `npm run admin:create` | Create the first real staff account (`prisma/create-admin.ts`) |
+| `npm run db:cleanup-dummy` | Remove seed/demo data, dry run by default (runbook §9) |
+
+### Running the tests
+
+Unit tests need nothing. Integration tests run against a **real
+PostgreSQL**. CI provides one (`.github/workflows/ci.yml`). Locally, point
+`TEST_DATABASE_URL` at a throwaway database: `tests/setup.ts` uses it, and
+it never uses a non-local `DATABASE_URL` from `.env`. Prisma reads
+`DATABASE_URL`/`DIRECT_URL`, so set those to the same URL before migrating:
+
+```bash
+export TEST_DATABASE_URL='postgresql://waylen:waylen@localhost:5432/waylen_test?schema=public'
+export DATABASE_URL="$TEST_DATABASE_URL" DIRECT_URL="$TEST_DATABASE_URL"
+npx prisma migrate deploy
+npm test
+```
+
+The full env block CI uses is in
+[`docs/architecture.md` §7](docs/architecture.md#7-testing).
 
 ---
 
@@ -135,13 +154,14 @@ Request flow:
 
 ```
 request
-  → helmet, compression, body parsers, rate limit
-  → static assets
-  → session (Postgres-backed) → flash → CSRF → view locals
-  → /webhooks        signature-verified, session-free
+  → helmet, logging, compression
+  → /webhooks        signature-verified, raw body, session-free
+  → /cron            bearer CRON_SECRET
+  → body parsers, rate limit, static assets
+  → session (signed cookie + sessions row) → flash → CSRF → view locals
   → loadCurrentUser  attaches req.currentUser when a session exists
   → /portal          requireAuth + requireStudent
-  → /admin           requireStaff, per-route requireRole
+  → /admin           requireStaff, staff 2FA, per-route requireRole
   → public routes    anonymous
   → notFound → errorHandler
 ```
@@ -159,9 +179,9 @@ questioning: [`docs/architecture.md`](docs/architecture.md).
 ## Layout
 
 ```
-docs/                    PRD (markdown), architecture, roadmap
+docs/                    PRD, architecture, roadmap, production runbook, launch checklist
 prisma/
-  schema.prisma          26 models / 21 enums, annotated with PRD references
+  schema.prisma          32 models / 24 enums, annotated with PRD references
   seed.ts                idempotent development data
 src/
   server.ts              process lifecycle, graceful shutdown
@@ -194,7 +214,8 @@ EU, so PRD §8.2 sets GDPR-level expectations. What is implemented:
 - **RBAC fails closed** — an unknown role matches nothing. Counsellors see only their assigned students, enforced in the model layer.
 - **Institution privacy** — PRD §4.2 requires institution names stay hidden publicly. Public queries never select the field, so a template cannot leak what was never fetched.
 - **CSRF** on every state-changing form; webhooks are exempt and verified by provider signature over the raw body instead.
-- **Session fixation** — session id regenerated on login.
+- **Session fixation**: the session id is regenerated on login, and the CSRF cookie (bound to the session id) is re-issued on the first page after login.
+- **Staff 2FA**: TOTP with recovery codes, mandatory for staff in production. A super-admin can reset it. Break-glass steps are in the runbook.
 - **Log redaction** — passwords, tokens, storage keys and card fields are censored at the logger.
 - **Account enumeration** — login, password reset and verification resend return identical responses for known and unknown addresses.
 
@@ -204,13 +225,10 @@ EU, so PRD §8.2 sets GDPR-level expectations. What is implemented:
 
 ### Before going live
 
-- [ ] Draft the privacy policy and terms with legal counsel (both pages are deliberately empty)
-- [ ] Switch `STORAGE_DRIVER=s3` and set the `S3_*` variables (see Storage below)
-- [ ] Move sessions and rate limits to Redis before running more than one instance
-- [ ] Complete a payment processor: verify webhooks and make handlers idempotent (`controllers/webhooks/payment.controller.ts`)
-- [ ] Complete the Microsoft Graph client in `teams.service.ts` (a stub issues placeholder links in development)
-- [ ] Set a data-retention policy and add the deletion job
-- [ ] Independent security review
+See [`docs/launch-checklist.md`](docs/launch-checklist.md) (go/no-go with
+owners) and [`docs/runbook-production.md`](docs/runbook-production.md)
+(pre-deploy checklist, backups, migrations, 2FA recovery, webhooks, payment
+operations).
 
 ---
 
@@ -234,39 +252,29 @@ does not exist yet.
 
 ## Deployment notes
 
-`npm run build` then `npm start`. The app needs:
+Production runs on **Vercel** with Postgres (Supabase pooler). The runbook
+is the source of truth: [`docs/runbook-production.md`](docs/runbook-production.md).
+In short:
 
-- `DATABASE_URL` reachable, with `npm run db:migrate:deploy` already applied
-- Persistent storage for `STORAGE_LOCAL_PATH`, or S3 credentials
-- `NODE_ENV=production`, which enables secure cookies, HSTS and `trust proxy`
-- A reverse proxy terminating TLS
+- `NODE_ENV=production` refuses to boot without the required variables
+  (runbook §1). It enables secure cookies, HSTS, `trust proxy` and
+  mandatory staff 2FA. Preview deployments run in production mode too.
+- `prisma migrate deploy` runs inside the build, **only when
+  `VERCEL_ENV=production`**. Back up before merging a migration, and keep
+  migrations backward compatible (runbook §4).
+- `vercel.json` schedules five crons, including notification retry every 6
+  hours, so the project needs **Vercel Pro**. Crons authenticate with
+  `Authorization: Bearer $CRON_SECRET`.
+- One function, `maxDuration` 30s. Cron sweeps are batched and time-boxed
+  to fit. Request bodies are capped at 4.5 MB by the platform, so uploads
+  are limited to 4 MB.
+- Give Preview and Production separate databases, buckets, gateway keys and
+  webhook endpoints.
 
-`GET /healthz` is the liveness probe.
-
-### Vercel
-
-- **Builds:** `vercel.json` generates the Prisma client at install time and
-  runs `build:ts`, `build:views` and `build:css` in the build step.
-  `prisma migrate deploy` runs **only when `VERCEL_ENV=production`**; preview
-  builds never migrate.
-- **Separate env scopes:** give Preview and Production different values in
-  Vercel's Environment Variables, especially `DATABASE_URL`/`DIRECT_URL`
-  (a separate Supabase project or branch for Preview), `CRON_SECRET`, storage
-  and gateway keys. Never point Preview at the production database.
-- **Back up before migrating:** take a database backup/snapshot before merging
-  anything that adds a migration; the production deploy applies it
-  automatically and a failed migration fails the build.
-- **Cron limits:** the `crons` in `vercel.json` run daily. Vercel Hobby allows
-  only daily crons (at most 2 per project, with hourly-precision timing), so
-  the three entries there need a Pro plan or an external scheduler
-  (hit `/cron/*` with `Authorization: Bearer $CRON_SECRET`).
-- **Function timeout:** `maxDuration` is 30s; the Hobby cap may be lower.
-- **Production boot checks:** see the Core section of `.env.example`.
-
-Scheduled jobs currently run in-process via `setInterval`. **They are not
-guarded against multiple instances** — running two replicas means two
-executions. Add an advisory-lock guard or an external scheduler before scaling
-out; `src/jobs/index.ts` says the same thing at the point it matters.
+For a long-lived server instead (`npm run build && npm start` behind a
+TLS-terminating proxy), the in-process `setInterval` jobs run the sweeps.
+They are not guarded against several instances. `GET /healthz` is the
+liveness probe and `GET /readyz` checks the database.
 
 ---
 
