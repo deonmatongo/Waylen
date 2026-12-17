@@ -10,6 +10,7 @@ import { auditService } from '../../services/audit.service.js';
 import { verifyPassword } from '../../utils/crypto.js';
 import { MFA_PENDING_COOKIE, mfaPendingCookieOptions, verifyPending } from '../../utils/mfaPending.js';
 import { completeLogin } from './login.controller.js';
+import { staffMfaRequired } from '../../middleware/mfaRequired.js';
 
 function pendingFrom(req: Request) {
   return verifyPending(parseCookie(req.headers.cookie ?? '')[MFA_PENDING_COOKIE]);
@@ -145,6 +146,21 @@ export async function submitSecurity(req: Request, res: Response): Promise<void>
   if (body.action === 'disable') {
     if (!state?.mfaEnabled) {
       res.redirect('/account/security');
+      return;
+    }
+    // While staff MFA is enforced (always, in production) it can't be turned
+    // off self-service; a lost device goes through recovery codes or a
+    // super-admin reset (POST /admin/users/:id/reset-mfa), which leads
+    // straight back into enrolment.
+    if (staffMfaRequired()) {
+      renderSecurity(
+        res,
+        {
+          enabled: true,
+          errors: { disable: 'Two-factor authentication is required for staff accounts and cannot be disabled.' },
+        },
+        403,
+      );
       return;
     }
     const password = typeof body.currentPassword === 'string' ? body.currentPassword : '';
