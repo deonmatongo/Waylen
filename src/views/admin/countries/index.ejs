@@ -21,7 +21,7 @@
     <tbody>
       <% countries.forEach(function (country) { %>
         <tr>
-          <td>
+          <td data-label="Country">
             <%= country.name %>
             <% if (country.status === 'PUBLISHED') { %>
               <small class="table__hint"><a href="/countries/<%= country.slug %>" target="_blank" rel="noopener">/countries/<%= country.slug %></a></small>
@@ -29,17 +29,17 @@
               <small class="table__hint">/countries/<%= country.slug %> (not live yet)</small>
             <% } %>
           </td>
-          <td><%= country.isoCode %></td>
-          <td>
+          <td data-label="Code"><%= country.isoCode %></td>
+          <td data-label="Status">
             <span class="badge badge--<%= country.status === 'PUBLISHED' ? 'positive' : 'neutral' %>">
               <%= format.humaniseEnum(country.status) %>
             </span>
           </td>
-          <td><%= country.isFeatured ? 'Yes' : 'No' %></td>
-          <td><%= country._count.opportunities %></td>
-          <td><%= country._count.studentsTargeting %></td>
-          <td><%= country.displayOrder %></td>
-          <td class="table__actions">
+          <td data-label="Featured"><%= country.isFeatured ? 'Yes' : 'No' %></td>
+          <td data-label="Programmes"><%= country._count.opportunities %></td>
+          <td data-label="Interested students"><%= country._count.studentsTargeting %></td>
+          <td data-label="Order"><%= country.displayOrder %></td>
+          <td data-label="Actions" class="table__actions">
             <% if (country.status === 'PUBLISHED') { %>
               <a class="link-button" href="/countries/<%= country.slug %>" target="_blank" rel="noopener">Explore</a>
             <% } %>

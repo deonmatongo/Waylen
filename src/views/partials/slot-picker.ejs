@@ -1,0 +1,68 @@
+<%#
+  Grouped appointment-slot chooser (portal booking + reschedule).
+  Locals: slots (Date[]), zoned (ZonedFormatter), durationMinutes,
+  legend, selected (ISO string, optional), error (string, optional).
+
+  Without JS every day is listed in a scrollable panel of radio "chips".
+  public/js/app.js (initSlotPickers) reveals the "Date" select and shows one
+  day at a time, so the student picks a date first, then a time.
+%>
+<%
+  var pickerDays = [];
+  var pickerIndex = {};
+  slots.forEach(function (slot) {
+    var key = zoned.dayKey(slot);
+    if (!(key in pickerIndex)) {
+      pickerIndex[key] = pickerDays.length;
+      pickerDays.push({ key: key, label: zoned.longDate(slot), slots: [] });
+    }
+    pickerDays[pickerIndex[key]].slots.push(slot);
+  });
+  var pickerSelected = typeof selected === 'string' ? selected : '';
+  var pickerError = typeof error === 'string' && error ? error : '';
+%>
+<fieldset class="field field--fieldset" data-slot-picker
+          aria-describedby="startsAt-hint<%= pickerError ? ' startsAt-error' : '' %>">
+  <legend class="field__label"><%= legend %></legend>
+
+  <% if (!pickerDays.length) { %>
+    <p class="field__hint">
+      There are no open slots in the next three weeks. Please send us a message and we will find a time.
+    </p>
+  <% } else { %>
+    <div class="slot-picker__filter field" data-slot-day-filter hidden>
+      <label class="field__label" for="startsAt-day">Date</label>
+      <select class="field__select" id="startsAt-day" data-slot-day-select>
+        <% pickerDays.forEach(function (day) { %>
+          <option value="<%= day.key %>"><%= day.label %> (<%= day.slots.length %> <%= day.slots.length === 1 ? 'slot' : 'slots' %>)</option>
+        <% }) %>
+      </select>
+    </div>
+
+    <div class="slot-picker">
+      <% pickerDays.forEach(function (day) { %>
+        <fieldset class="slot-picker__day" data-slot-day="<%= day.key %>">
+          <legend class="slot-picker__date"><%= day.label %></legend>
+          <div class="slot-picker__times">
+            <% day.slots.forEach(function (slot) { %>
+              <% var iso = slot.toISOString(); %>
+              <label class="slot-chip">
+                <input type="radio" name="startsAt" value="<%= iso %>"
+                       <%= pickerSelected === iso ? 'checked' : '' %> required>
+                <span><%= zoned.time(slot) %></span>
+              </label>
+            <% }) %>
+          </div>
+        </fieldset>
+      <% }) %>
+    </div>
+  <% } %>
+
+  <% if (pickerDays.length) { %>
+    <p class="slot-picker__selected" data-slot-selected aria-live="polite" hidden></p>
+  <% } %>
+  <p class="field__hint" id="startsAt-hint">
+    Sessions are <%= durationMinutes %> minutes. Times are shown in <%= zoned.timeZone.replace(/_/g, ' ') %> time.
+  </p>
+  <p class="field__error" id="startsAt-error" data-slot-error <%= pickerError ? '' : 'hidden' %>><%= pickerError %></p>
+</fieldset>

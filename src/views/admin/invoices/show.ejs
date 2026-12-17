@@ -19,7 +19,7 @@
   <% } %>
   <% if (invoice.paidMinor === 0 && invoice.status !== 'VOID') { %>
     <form class="inline-form" method="post" action="/admin/invoices/<%= invoice.id %>/void"
-          data-confirm="Void this invoice? This cannot be undone.">
+          data-confirm="Void this invoice? This cannot be undone." data-confirm-label="Void invoice">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <button class="button button--ghost" type="submit">Void</button>
     </form>
@@ -116,7 +116,7 @@
                 <% const refundable = payment.amountMinor - payment.refundedMinor; %>
                 <% if (payment.status === 'SUCCEEDED' && payment.provider && refundable > 0 && ['ADMIN_STAFF', 'SUPER_ADMIN'].includes(currentUser.role)) { %>
                   <form class="inline-form" method="post" action="/admin/invoices/payments/<%= payment.id %>/refund"
-                        data-confirm="Refund this payment through <%= payment.provider %>? This cannot be undone.">
+                        data-confirm="Refund this payment through <%= payment.provider %>? This cannot be undone." data-confirm-label="Refund payment">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <label class="visually-hidden" for="refund-<%= payment.id %>">Refund amount in cents (up to <%= refundable %>)</label>
                     <input class="field__input" type="number" id="refund-<%= payment.id %>" name="amountMinor"

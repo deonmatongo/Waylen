@@ -8,12 +8,12 @@
     <tbody>
       <% registrations.forEach(function (registration) { %>
         <tr>
-          <td><%= registration.fullName %></td>
-          <td><%= registration.email %></td>
-          <td><%= registration.phone || '—' %></td>
-          <td><%= registration.studentProfile ? registration.studentProfile.reference : 'Public sign-up' %></td>
-          <td><%= registration.attended ? 'Yes' : '—' %></td>
-          <td><%= format.formatDate(registration.createdAt) %></td>
+          <td data-label="Name"><%= registration.fullName %></td>
+          <td data-label="Email"><%= registration.email %></td>
+          <td data-label="Phone"><%= registration.phone || '—' %></td>
+          <td data-label="Student"><%= registration.studentProfile ? registration.studentProfile.reference : 'Public sign-up' %></td>
+          <td data-label="Attended"><%= registration.attended ? 'Yes' : '—' %></td>
+          <td data-label="Registered"><%= format.formatDate(registration.createdAt) %></td>
         </tr>
       <% }) %>
     </tbody>

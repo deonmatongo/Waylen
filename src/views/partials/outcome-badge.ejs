@@ -1,0 +1,13 @@
+<%# Application outcome as a status-coloured badge. Expects `outcome`. %>
+<%
+  var outcomeTone = {
+    IN_PROGRESS: 'info',
+    OFFER_UNCONDITIONAL: 'positive',
+    ENROLLED: 'positive',
+    OFFER_CONDITIONAL: 'teal',
+    DEFERRED: 'warning',
+    REJECTED: 'negative',
+    WITHDRAWN: 'neutral'
+  }[outcome] || 'neutral';
+%>
+<span class="badge badge--<%= outcomeTone %>"><%= format.humaniseEnum(outcome) %></span>

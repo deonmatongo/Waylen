@@ -66,16 +66,47 @@
     });
   }
 
-  /** Sidebar toggle in the portal and back-office shells. */
+  /**
+   * Sidebar toggle in the portal and back-office shells (below 768px the
+   * sidebar is hidden until opened). Opening moves focus to the first link
+   * in the menu; Escape or the toggle closes it and returns focus to the
+   * toggle; aria-expanded always mirrors the state, including when the
+   * viewport grows past the breakpoint and the sidebar becomes permanent.
+   */
   function initAppSidebar() {
     var toggle = document.querySelector('[data-sidebar-toggle]');
     var sidebar = document.getElementById('app-sidebar');
     if (!toggle || !sidebar) return;
 
-    toggle.addEventListener('click', function () {
-      var isOpen = sidebar.classList.toggle('is-open');
+    var desktop = window.matchMedia('(min-width: 768px)');
+
+    function setOpen(isOpen, moveFocus) {
+      sidebar.classList.toggle('is-open', isOpen);
       toggle.setAttribute('aria-expanded', String(isOpen));
+      if (!moveFocus) return;
+      if (isOpen) {
+        var first = sidebar.querySelector('a[href], button:not([disabled])');
+        if (first) first.focus();
+      } else {
+        toggle.focus();
+      }
+    }
+
+    toggle.addEventListener('click', function () {
+      setOpen(!sidebar.classList.contains('is-open'), true);
     });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && sidebar.classList.contains('is-open') && !desktop.matches) {
+        setOpen(false, true);
+      }
+    });
+
+    var onBreakpoint = function () {
+      if (desktop.matches) setOpen(false, false);
+    };
+    if (desktop.addEventListener) desktop.addEventListener('change', onBreakpoint);
+    else if (desktop.addListener) desktop.addListener(onBreakpoint);
   }
 
   /**
@@ -151,312 +182,297 @@
   }
 
   /**
-   * Client-side size check on file inputs, so a student on a slow connection
-   * finds out before uploading rather than after. The server enforces the real
-   * limit regardless.
+   * Client-side upload size checks, so a student finds out before the
+   * upload rather than after. On Vercel a request body over 4.5 MB is
+   * rejected with a bare 413 before the app runs, losing the form; the
+   * server still enforces its own limits regardless.
+   *
+   * Applies to every form with a file input. The form's
+   * `data-max-total-bytes` (default 4 MB, headroom under 4.5 MB for the
+   * other fields) caps the combined size of all selected files;
+   * `data-max-file-bytes`, when present, caps each file. A failure blocks
+   * the submit, writes a .field__error linked to the input with
+   * aria-describedby, sets aria-invalid and focuses the input.
    */
-  function initUploadHints() {
-    var MAX_BYTES = 15 * 1024 * 1024;
+  function initUploadLimits() {
+    var DEFAULT_MAX_TOTAL = 4 * 1024 * 1024;
+    var uid = 0;
 
-    document.querySelectorAll('input[type="file"]').forEach(function (input) {
-      input.addEventListener('change', function () {
-        var file = input.files && input.files[0];
-        if (!file) return;
+    function mb(bytes) {
+      var value = bytes / 1024 / 1024;
+      return (value >= 10 || value === Math.round(value) ? Math.round(value) : value.toFixed(1)) + ' MB';
+    }
 
-        var existing = input.parentElement.querySelector('[data-upload-error]');
-        if (existing) existing.remove();
+    function readLimit(form, name, fallback) {
+      var raw = form.getAttribute(name);
+      var value = raw ? parseInt(raw, 10) : NaN;
+      return isFinite(value) && value > 0 ? value : fallback;
+    }
 
-        if (file.size > MAX_BYTES) {
-          var error = document.createElement('p');
-          error.className = 'field-error';
-          error.setAttribute('data-upload-error', '');
-          error.textContent =
-            'That file is ' +
-            (file.size / 1024 / 1024).toFixed(1) +
-            ' MB. The limit is 15 MB — please compress it and try again.';
-          input.parentElement.appendChild(error);
-          input.value = '';
+    function setError(input, text) {
+      var container = input.closest('.field') || input.parentElement;
+      var existing = container.querySelector('[data-upload-error]');
+      if (!text) {
+        if (existing) {
+          var ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (id) {
+            return id && id !== existing.id;
+          });
+          if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
+          else input.removeAttribute('aria-describedby');
+          existing.remove();
+          input.removeAttribute('aria-invalid');
+        }
+        return;
+      }
+      if (!existing) {
+        existing = document.createElement('p');
+        existing.className = 'field__error';
+        existing.setAttribute('data-upload-error', '');
+        existing.id = (input.id || 'upload-' + ++uid) + '-size-error';
+        container.appendChild(existing);
+        var describedBy = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+        describedBy.push(existing.id);
+        input.setAttribute('aria-describedby', describedBy.join(' '));
+      }
+      existing.textContent = text;
+      input.setAttribute('aria-invalid', 'true');
+    }
+
+    /** Returns the first offending input, after updating every error message. */
+    function check(form) {
+      var inputs = form.querySelectorAll('input[type="file"]');
+      var maxTotal = readLimit(form, 'data-max-total-bytes', DEFAULT_MAX_TOTAL);
+      var maxFile = readLimit(form, 'data-max-file-bytes', 0);
+      var total = 0;
+      var count = 0;
+      var firstBad = null;
+
+      inputs.forEach(function (input) {
+        var tooBig = null;
+        Array.prototype.forEach.call(input.files || [], function (file) {
+          total += file.size;
+          count += 1;
+          if (maxFile && file.size > maxFile && !tooBig) tooBig = file;
+        });
+        if (tooBig) {
+          setError(input, tooBig.name + ' is ' + mb(tooBig.size) + '; the limit is ' + mb(maxFile) +
+            ' per file. Please compress it and try again.');
+          if (!firstBad) firstBad = input;
+        } else {
+          setError(input, '');
+        }
+      });
+
+      if (!firstBad && total > maxTotal) {
+        var target = Array.prototype.find.call(inputs, function (input) {
+          return input.files && input.files.length;
+        }) || inputs[0];
+        setError(target, (count > 1 ? 'These files add up to ' : 'This file is ') + mb(total) +
+          '; the most you can upload at once is ' + mb(maxTotal) + '.' +
+          (count > 1 ? ' Upload them in smaller groups.' : ' Please compress it and try again.'));
+        firstBad = target;
+      }
+      return firstBad;
+    }
+
+    document.querySelectorAll('form').forEach(function (form) {
+      if (!form.querySelector('input[type="file"]')) return;
+
+      form.addEventListener('change', function (event) {
+        if (event.target && event.target.type === 'file') check(form);
+      });
+
+      form.addEventListener('submit', function (event) {
+        var bad = check(form);
+        if (!bad) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        bad.focus();
+      });
+    });
+  }
+
+  /**
+   * Flash messages stay until dismissed — a timed fade (the old 6s) is too
+   * quick for some readers (WCAG 2.2.1). The dismiss button is hidden in the
+   * markup so it only appears when this script can make it work.
+   */
+  function initFlashDismiss() {
+    document.querySelectorAll('[data-flash-dismiss]').forEach(function (button) {
+      button.hidden = false;
+      button.addEventListener('click', function () {
+        var message = button.closest('.flash');
+        if (!message) return;
+        var stack = message.parentElement;
+        message.remove();
+        var nextButton = stack && stack.querySelector('[data-flash-dismiss]');
+        if (nextButton) {
+          nextButton.focus();
+          return;
+        }
+        if (stack && !stack.children.length) stack.remove();
+        var main = document.getElementById('main');
+        if (main) {
+          if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+          main.focus();
         }
       });
     });
   }
 
-  /** Dismisses flash messages after a while so they do not linger. */
-  function initFlashDismiss() {
-    var messages = document.querySelectorAll('.flash');
-    if (!messages.length) return;
+  /**
+   * Inline client-side validation messages.
+   *
+   * Selects are native, styled <select class="field__select"> elements: a
+   * scripted listbox replacement used to hide the real control (tabindex=-1,
+   * aria-hidden), so a `required` select with an empty default blocked the
+   * submit with no visible message and its trigger was named from the `name`
+   * attribute instead of the <label>. The native control gets labelling,
+   * keyboard support, type-ahead and the platform picker on mobile for free.
+   *
+   * On top of the browser's own validation bubble, this writes the message
+   * next to the field (`.field__error`), marks the control aria-invalid and
+   * links the message with aria-describedby, and moves focus to the first
+   * invalid control. Cleared as soon as the value becomes valid.
+   */
+  function initClientValidation() {
+    var uid = 0;
 
-    window.setTimeout(function () {
-      messages.forEach(function (message) {
-        // Errors stay put — the user may still need to read them.
-        if (message.classList.contains('flash--error')) return;
-        message.style.transition = 'opacity 300ms';
-        message.style.opacity = '0';
-        window.setTimeout(function () {
-          message.remove();
-        }, 300);
-      });
-    }, 6000);
+    function messageFor(control) {
+      var field = control.closest('.field');
+      if (!field) return null;
+      var existing = field.querySelector('[data-client-error]');
+      if (existing) return existing;
+      var message = document.createElement('p');
+      message.className = 'field__error';
+      message.setAttribute('data-client-error', '');
+      message.id = (control.id || 'field-' + ++uid) + '-client-error';
+      field.appendChild(message);
+      return message;
+    }
+
+    function describe(control, id, add) {
+      var ids = (control.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+      ids = ids.filter(function (existing) { return existing !== id; });
+      if (add) ids.push(id);
+      if (ids.length) control.setAttribute('aria-describedby', ids.join(' '));
+      else control.removeAttribute('aria-describedby');
+    }
+
+    function clear(control) {
+      var field = control.closest('.field');
+      var message = field && field.querySelector('[data-client-error]');
+      if (!message) return;
+      describe(control, message.id, false);
+      message.remove();
+      if (!field.querySelector('.field__error')) control.removeAttribute('aria-invalid');
+    }
+
+    var focusedThisSubmit = false;
+
+    document.addEventListener('invalid', function (event) {
+      var control = event.target;
+      if (!control || !control.closest) return;
+      var message = messageFor(control);
+      if (message) {
+        message.textContent = control.validationMessage;
+        describe(control, message.id, true);
+      }
+      control.setAttribute('aria-invalid', 'true');
+      if (!focusedThisSubmit) {
+        focusedThisSubmit = true;
+        control.focus();
+        window.setTimeout(function () { focusedThisSubmit = false; }, 0);
+      }
+    }, true);
+
+    function onEdit(event) {
+      var control = event.target;
+      if (control && control.validity && control.validity.valid && control.closest) clear(control);
+    }
+    document.addEventListener('input', onEdit, true);
+    document.addEventListener('change', onEdit, true);
   }
 
   /**
-   * Custom select dropdowns — replaces every select.field__select with a fully
-   * branded panel while keeping the real <select> in the DOM so forms submit
-   * normally. Keyboard-navigable and ARIA-compliant.
+   * Appointment slot picker (partials/slot-picker.ejs): reveals the "Date"
+   * select and shows one day's times at a time. The radios lose `required`
+   * while some days are hidden — a browser cannot focus a hidden invalid
+   * control and would block the submit silently — so the check is done here
+   * with a visible message instead.
    */
-  function initCustomSelects() {
-    var CHEVRON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
-    var TICK    = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2 6 5 9 10 3"/></svg>';
-    var SEARCH  = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;position:absolute;left:18px;top:50%;transform:translateY(-50%);color:rgba(13,31,76,0.35)" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+  function initSlotPickers() {
+    document.querySelectorAll('[data-slot-picker]').forEach(function (picker) {
+      var days = picker.querySelectorAll('[data-slot-day]');
+      var filter = picker.querySelector('[data-slot-day-filter]');
+      var select = picker.querySelector('[data-slot-day-select]');
+      var error = picker.querySelector('[data-slot-error]');
+      var summary = picker.querySelector('[data-slot-selected]');
+      var form = picker.closest('form');
+      if (days.length < 2 || !filter || !select || !form) return;
 
-    var uid = 0;
+      var radios = picker.querySelectorAll('input[type="radio"]');
+      radios.forEach(function (radio) { radio.required = false; });
+      filter.hidden = false;
 
-    function buildSelect(select) {
-      if (select.dataset.csInit) return;
-      select.dataset.csInit = '1';
-
-      var id       = ++uid;
-      var isInline = select.classList.contains('field__select--inline');
-      var optCount = select.options.length;
-      var hasSearch = optCount > 8 && !isInline;
-
-      /* wrapper */
-      var wrapper = document.createElement('div');
-      wrapper.className = 'cs' + (isInline ? ' cs--inline' : '');
-
-      /* trigger */
-      var trigger = document.createElement('button');
-      trigger.type = 'button';
-      trigger.className = 'cs__trigger';
-      trigger.setAttribute('aria-haspopup', 'listbox');
-      trigger.setAttribute('aria-expanded', 'false');
-      trigger.setAttribute('aria-controls', 'cs-panel-' + id);
-      var ariaLabel = select.getAttribute('aria-label') || select.getAttribute('name') || null;
-      if (ariaLabel) trigger.setAttribute('aria-label', ariaLabel);
-
-      var valueEl = document.createElement('span');
-      valueEl.className = 'cs__trigger-value';
-
-      var iconEl = document.createElement('span');
-      iconEl.className = 'cs__trigger-icon';
-      iconEl.innerHTML = CHEVRON;
-
-      trigger.appendChild(valueEl);
-      trigger.appendChild(iconEl);
-
-      /* panel */
-      var panel = document.createElement('div');
-      panel.id = 'cs-panel-' + id;
-      panel.className = 'cs__panel';
-      panel.setAttribute('role', 'listbox');
-      panel.setAttribute('tabindex', '-1');
-
-      /* optional search */
-      var searchInput = null;
-      if (hasSearch) {
-        var sw = document.createElement('div');
-        sw.className = 'cs__search-wrap';
-        sw.style.position = 'relative';
-        sw.innerHTML = SEARCH;
-        searchInput = document.createElement('input');
-        searchInput.type = 'text';
-        searchInput.className = 'cs__search';
-        searchInput.placeholder = 'Search…';
-        searchInput.setAttribute('aria-label', 'Search options');
-        searchInput.style.paddingLeft = '2rem';
-        sw.appendChild(searchInput);
-        panel.appendChild(sw);
+      function show(key) {
+        days.forEach(function (day) { day.hidden = day.getAttribute('data-slot-day') !== key; });
       }
 
-      /* option list */
-      var list = document.createElement('ul');
-      list.className = 'cs__list';
-      list.setAttribute('role', 'listbox');
-
-      var emptyEl = document.createElement('li');
-      emptyEl.className = 'cs__empty';
-      emptyEl.textContent = 'No options match.';
-      emptyEl.style.display = 'none';
-
-      Array.from(select.options).forEach(function(opt) {
-        var li = document.createElement('li');
-        li.className = 'cs__option';
-        li.setAttribute('role', 'option');
-        li.setAttribute('data-value', opt.value);
-        li.setAttribute('aria-selected', 'false');
-
-        if (!opt.value && opt.value !== 0) li.classList.add('cs__option--placeholder');
-        if (opt.disabled) li.classList.add('cs__option--disabled');
-
-        var lbl = document.createElement('span');
-        lbl.className = 'cs__option-label';
-        lbl.textContent = opt.text;
-        li.appendChild(lbl);
-
-        var chk = document.createElement('span');
-        chk.className = 'cs__option-check';
-        chk.innerHTML = TICK;
-        li.appendChild(chk);
-
-        list.appendChild(li);
-      });
-
-      list.appendChild(emptyEl);
-      panel.appendChild(list);
-      wrapper.appendChild(trigger);
-      wrapper.appendChild(panel);
-
-      /* hide native select, keep in DOM for form submission */
-      select.style.cssText = 'position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;';
-      select.setAttribute('tabindex', '-1');
-      select.setAttribute('aria-hidden', 'true');
-
-      select.parentNode.insertBefore(wrapper, select);
-      wrapper.appendChild(select);
-
-      /* ── helpers ──────────────────────────────────────────────────────── */
-
-      function getOpts(visibleOnly) {
-        var all = Array.from(list.querySelectorAll('.cs__option:not(.cs__option--disabled):not(.cs__empty)'));
-        if (!visibleOnly) return all;
-        return all.filter(function(o) { return o.style.display !== 'none'; });
-      }
-
-      function setFocused(el) {
-        list.querySelectorAll('.cs__option').forEach(function(o) { o.classList.remove('is-focused'); });
-        if (el) { el.classList.add('is-focused'); el.scrollIntoView({ block: 'nearest' }); }
-      }
-
-      function syncValue() {
-        var sel = select.options[select.selectedIndex];
-        var val = sel ? sel.value : '';
-        valueEl.textContent = sel ? sel.text : '';
-        valueEl.classList.toggle('cs__trigger-value--placeholder', !val);
-        list.querySelectorAll('.cs__option').forEach(function(li) {
-          var match = li.getAttribute('data-value') === val;
-          li.classList.toggle('is-selected', match);
-          li.setAttribute('aria-selected', String(match));
-        });
-      }
-
-      function filterOptions(q) {
-        var needle = q.trim().toLowerCase();
-        var visibleCount = 0;
-        list.querySelectorAll('.cs__option:not(.cs__empty)').forEach(function(li) {
-          var match = !needle || li.querySelector('.cs__option-label').textContent.toLowerCase().indexOf(needle) !== -1;
-          li.style.display = match ? '' : 'none';
-          if (match) visibleCount++;
-        });
-        emptyEl.style.display = visibleCount ? 'none' : '';
-      }
-
-      function open() {
-        document.querySelectorAll('.cs.is-open').forEach(function(other) {
-          if (other !== wrapper) {
-            other.classList.remove('is-open');
-            var t = other.querySelector('.cs__trigger');
-            if (t) t.setAttribute('aria-expanded', 'false');
-          }
-        });
-
-        wrapper.classList.add('is-open');
-        trigger.setAttribute('aria-expanded', 'true');
-
-        /* flip panel upward if too close to viewport bottom */
-        var rect = wrapper.getBoundingClientRect();
-        var spaceBelow = window.innerHeight - rect.bottom;
-        if (spaceBelow < 240 && rect.top > 240) {
-          panel.classList.add('cs__panel--up');
-        } else {
-          panel.classList.remove('cs__panel--up');
+      // "Selected: Tuesday 20 October, 10:00" — a live region, so the choice
+      // (or its clearing) is visible and announced.
+      function updateSummary() {
+        if (!summary) return;
+        var current = picker.querySelector('input[type="radio"]:checked');
+        if (!current) {
+          summary.textContent = 'No time selected yet.';
+          return;
         }
-
-        if (searchInput) { searchInput.value = ''; filterOptions(''); searchInput.focus(); }
-
-        var current = list.querySelector('.is-selected') || getOpts(true)[0];
-        if (current) setFocused(current);
+        var day = current.closest('[data-slot-day]');
+        var dateLabel = day.querySelector('.slot-picker__date');
+        var timeLabel = current.parentElement.querySelector('span');
+        summary.textContent = 'Selected: ' + (dateLabel ? dateLabel.textContent.trim() : '') +
+          (timeLabel ? ', ' + timeLabel.textContent.trim() : '');
       }
 
-      function close() {
-        wrapper.classList.remove('is-open');
-        trigger.setAttribute('aria-expanded', 'false');
-        list.querySelectorAll('.cs__option').forEach(function(o) { o.classList.remove('is-focused'); });
-      }
+      var checked = picker.querySelector('input[type="radio"]:checked');
+      var initial = checked ? checked.closest('[data-slot-day]') : days[0];
+      select.value = initial.getAttribute('data-slot-day');
+      show(select.value);
+      if (summary) summary.hidden = false;
+      updateSummary();
 
-      function choose(li) {
-        select.value = li.getAttribute('data-value');
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        syncValue();
-        close();
-        trigger.focus();
-      }
-
-      /* ── events ───────────────────────────────────────────────────────── */
-
-      trigger.addEventListener('click', function(e) {
-        e.stopPropagation();
-        wrapper.classList.contains('is-open') ? close() : open();
+      // Switching day clears a time picked on another day: a hidden but
+      // still-checked radio would otherwise be submitted with nothing visible.
+      select.addEventListener('change', function () {
+        show(select.value);
+        radios.forEach(function (radio) {
+          if (radio.checked && radio.closest('[data-slot-day]').hidden) radio.checked = false;
+        });
+        updateSummary();
       });
 
-      list.addEventListener('click', function(e) {
-        var li = e.target.closest('.cs__option');
-        if (li && !li.classList.contains('cs__option--disabled') && !li.classList.contains('cs__empty')) {
-          choose(li);
+      picker.addEventListener('change', function (event) {
+        if (event.target.name !== 'startsAt') return;
+        updateSummary();
+        if (error) {
+          error.hidden = true;
+          error.textContent = '';
         }
       });
 
-      trigger.addEventListener('keydown', function(e) {
-        var opts  = getOpts(true);
-        var focused = list.querySelector('.is-focused');
-        var idx   = focused ? opts.indexOf(focused) : -1;
-        var isOpen = wrapper.classList.contains('is-open');
-
-        switch (e.key) {
-          case 'ArrowDown':
-            e.preventDefault();
-            if (!isOpen) { open(); return; }
-            setFocused(opts[Math.min(idx + 1, opts.length - 1)]);
-            break;
-          case 'ArrowUp':
-            e.preventDefault();
-            if (idx > 0) setFocused(opts[idx - 1]);
-            break;
-          case 'Enter':
-          case ' ':
-            e.preventDefault();
-            isOpen && focused ? choose(focused) : open();
-            break;
-          case 'Escape':
-          case 'Tab':
-            close();
-            break;
+      form.addEventListener('submit', function (event) {
+        if (picker.querySelector('input[type="radio"]:checked')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (error) {
+          error.textContent = 'Please choose a date and a time for your appointment.';
+          error.hidden = false;
         }
-      });
-
-      if (searchInput) {
-        searchInput.addEventListener('input', function() { filterOptions(searchInput.value); });
-        searchInput.addEventListener('keydown', function(e) {
-          var opts = getOpts(true);
-          var focused = list.querySelector('.is-focused');
-          var idx = focused ? opts.indexOf(focused) : -1;
-          if (e.key === 'ArrowDown') { e.preventDefault(); setFocused(opts[Math.min(idx + 1, opts.length - 1)]); }
-          if (e.key === 'ArrowUp')   { e.preventDefault(); if (idx > 0) setFocused(opts[idx - 1]); }
-          if (e.key === 'Enter' && focused) { e.preventDefault(); choose(focused); }
-          if (e.key === 'Escape') { close(); trigger.focus(); }
+        var firstVisible = Array.prototype.find.call(radios, function (radio) {
+          return !radio.closest('[data-slot-day]').hidden;
         });
-      }
-
-      syncValue();
-    }
-
-    document.querySelectorAll('select.field__select').forEach(buildSelect);
-
-    /* close all on outside click */
-    document.addEventListener('click', function() {
-      document.querySelectorAll('.cs.is-open').forEach(function(cs) {
-        cs.classList.remove('is-open');
-        var t = cs.querySelector('.cs__trigger');
-        if (t) t.setAttribute('aria-expanded', 'false');
+        (firstVisible || select).focus();
       });
     });
   }
@@ -640,17 +656,90 @@
 
   /**
    * `data-confirm="…"` on a form asks before submitting (CSP is script-src
-   * 'self', so an inline onsubmit cannot be used). Registered before the
-   * submit guards; stopImmediatePropagation keeps a cancelled submit from
-   * leaving its button stuck on "Working…".
+   * 'self', so an inline onsubmit cannot be used). Optional
+   * `data-confirm-label="Cancel appointment"` names the confirming button.
+   *
+   * Uses a modal <dialog> (role=alertdialog, focus starts on the safe
+   * "Keep" button, Escape cancels, focus returns to the button that was
+   * pressed) and falls back to window.confirm where <dialog> is missing.
+   * Registered before the submit guards; stopImmediatePropagation keeps a
+   * cancelled submit from leaving its button stuck on "Working…".
    */
   function initConfirmForms() {
-    document.querySelectorAll('form[data-confirm]').forEach(function (form) {
-      form.addEventListener('submit', function (event) {
-        if (!window.confirm(form.getAttribute('data-confirm'))) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
+    var forms = document.querySelectorAll('form[data-confirm]');
+    if (!forms.length) return;
+
+    var supportsDialog = typeof window.HTMLDialogElement === 'function';
+    var dialog = null;
+    var pending = null;
+
+    function buildDialog() {
+      dialog = document.createElement('dialog');
+      dialog.className = 'confirm-dialog';
+      dialog.setAttribute('role', 'alertdialog');
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.setAttribute('aria-labelledby', 'confirm-dialog-title');
+      dialog.setAttribute('aria-describedby', 'confirm-dialog-message');
+      dialog.innerHTML =
+        '<h2 class="confirm-dialog__title" id="confirm-dialog-title">Are you sure?</h2>' +
+        '<p class="confirm-dialog__message" id="confirm-dialog-message"></p>' +
+        '<div class="confirm-dialog__actions">' +
+        '<button type="button" class="button button--secondary" data-confirm-cancel>Keep it</button>' +
+        '<button type="button" class="button button--danger" data-confirm-ok>Confirm</button>' +
+        '</div>';
+      document.body.appendChild(dialog);
+
+      dialog.querySelector('[data-confirm-cancel]').addEventListener('click', function () {
+        dialog.close('cancel');
+      });
+      dialog.querySelector('[data-confirm-ok]').addEventListener('click', function () {
+        dialog.close('confirm');
+      });
+      dialog.addEventListener('close', function () {
+        var current = pending;
+        pending = null;
+        if (!current) return;
+        if (dialog.returnValue === 'confirm') {
+          current.form.setAttribute('data-confirmed', '');
+          if (typeof current.form.requestSubmit === 'function') {
+            current.form.requestSubmit(current.submitter || undefined);
+          } else {
+            current.form.submit();
+          }
+        } else if (current.submitter) {
+          current.submitter.focus();
         }
+      });
+    }
+
+    forms.forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        if (form.hasAttribute('data-confirmed')) {
+          form.removeAttribute('data-confirmed');
+          return;
+        }
+
+        var message = form.getAttribute('data-confirm');
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (!supportsDialog) {
+          if (window.confirm(message)) {
+            form.setAttribute('data-confirmed', '');
+            if (typeof form.requestSubmit === 'function') form.requestSubmit(event.submitter || undefined);
+            else form.submit();
+          }
+          return;
+        }
+
+        if (!dialog) buildDialog();
+        pending = { form: form, submitter: event.submitter || form.querySelector('[type="submit"]') };
+        dialog.returnValue = '';
+        dialog.querySelector('.confirm-dialog__message').textContent = message;
+        dialog.querySelector('[data-confirm-ok]').textContent =
+          form.getAttribute('data-confirm-label') || 'Confirm';
+        dialog.showModal();
+        dialog.querySelector('[data-confirm-cancel]').focus();
       });
     });
   }
@@ -667,11 +756,12 @@
     initAppSidebar();
     initPortalUserMenu();
     initReferralCopy();
-    initCustomSelects();
+    initClientValidation();
+    initSlotPickers();
+    initUploadLimits();
     initConfirmForms();
     initSubmitGuards();
     initAutoPrint();
-    initUploadHints();
     initFlashDismiss();
     initScrollReveal();
     initHeroVideo();

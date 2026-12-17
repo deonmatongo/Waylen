@@ -1,9 +1,16 @@
 <%# One-shot messages carried across a redirect. Cleared on read. %>
+<%# Errors use role="alert" so they are announced immediately; everything %>
+<%# else is a polite status. Nothing fades on a timer (WCAG 2.2.1) — each %>
+<%# message has a dismiss button, revealed by public/js/app.js. %>
 <% if (flashMessages && flashMessages.length) { %>
-  <div class="flash-stack" role="status" aria-live="polite">
+  <div class="flash-stack">
     <% flashMessages.forEach(function (flash) { %>
-      <div class="flash flash--<%= flash.type %>">
+      <div class="flash flash--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>">
         <p class="flash__message"><%= flash.message %></p>
+        <button class="flash__dismiss" type="button" data-flash-dismiss hidden>
+          <span aria-hidden="true">&times;</span>
+          <span class="visually-hidden">Dismiss message</span>
+        </button>
       </div>
     <% }) %>
   </div>

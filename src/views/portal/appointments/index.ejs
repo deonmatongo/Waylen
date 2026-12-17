@@ -24,9 +24,17 @@
     <% if (next.format === 'ONLINE' && next.status === 'CONFIRMED' && !next.meetingUrl) { %>
       <p class="panel__note">Your meeting link is not ready yet. We will email it to you before the session.</p>
     <% } %>
-    <% if (next.meetingUrl) { %>
-      <a class="button button--primary button--small" href="<%= next.meetingUrl %>"
-         rel="noopener" target="_blank">Join meeting</a>
+    <% if (next.meetingUrl || next.canReschedule) { %>
+      <div class="event-list__actions">
+        <% if (next.meetingUrl) { %>
+          <a class="button button--primary button--small" href="<%= next.meetingUrl %>"
+             rel="noopener" target="_blank">Join meeting</a>
+        <% } %>
+        <% if (next.canReschedule) { %>
+          <a class="button button--secondary button--small"
+             href="/portal/appointments/<%= next.id %>/reschedule">Reschedule</a>
+        <% } %>
+      </div>
     <% } %>
   </section>
 <% } %>
@@ -64,7 +72,8 @@
               <a class="button button--ghost button--small"
                  href="/portal/appointments/<%= appointment.id %>/reschedule">Reschedule</a>
             <% } %>
-            <form method="post" action="/portal/appointments/<%= appointment.id %>/cancel" class="inline-form">
+            <form method="post" action="/portal/appointments/<%= appointment.id %>/cancel" class="inline-form"
+                  data-confirm="Cancel your <%= typeLabels[appointment.type] %> on <%= zoned.dateTime(appointment.startsAt) %>? You can book a new time afterwards." data-confirm-label="Cancel appointment">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button class="link-button link-button--danger" type="submit">Cancel</button>
             </form>
@@ -79,20 +88,22 @@
   <section class="panel">
     <h2 class="panel__title">Past appointments</h2>
 
-    <table class="table">
-      <thead>
-        <tr><th scope="col">When</th><th scope="col">Type</th><th scope="col">Status</th></tr>
-      </thead>
-      <tbody>
-        <% past.forEach(function (appointment) { %>
-          <tr>
-            <td><%= zoned.dateTime(appointment.startsAt) %></td>
-            <td><%= typeLabels[appointment.type] %></td>
-            <td><%= format.humaniseEnum(appointment.status) %></td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Past appointments" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">When</th><th scope="col">Type</th><th scope="col">Status</th></tr>
+        </thead>
+        <tbody>
+          <% past.forEach(function (appointment) { %>
+            <tr>
+              <td><%= zoned.dateTime(appointment.startsAt) %></td>
+              <td><%= typeLabels[appointment.type] %></td>
+              <td><%= format.humaniseEnum(appointment.status) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
 
     <%- include('../../partials/pagination', { results: pagination, baseUrl: '/portal/appointments', query: {} }) %>
   </section>

@@ -23,7 +23,7 @@
             · <%= format.relativeTime(ticket.createdAt) %>
           </small>
         </a>
-        <span class="badge badge--<%= ticket.status === 'RESOLVED' ? 'positive' : ticket.status === 'AWAITING_STUDENT' ? 'warning' : ticket.status === 'IN_PROGRESS' ? 'info' : 'negative' %>">
+        <span class="badge badge--<%= ticket.status === 'RESOLVED' ? 'positive' : ticket.status === 'AWAITING_STUDENT' ? 'warning' : ticket.status === 'IN_PROGRESS' ? 'info' : 'neutral' %>">
           <%= statusLabels[ticket.status] %>
         </span>
       </li>

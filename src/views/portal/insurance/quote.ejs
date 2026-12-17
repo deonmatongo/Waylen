@@ -18,15 +18,17 @@
       <div class="field">
         <label class="field__label" for="coverageStartsAt">Cover starts</label>
         <input class="field__input" type="date" id="coverageStartsAt" name="coverageStartsAt"
-               value="<%= values.coverageStartsAt || '' %>" required>
-        <% if (errors.coverageStartsAt) { %><p class="field__error"><%= errors.coverageStartsAt[0] %></p><% } %>
+               value="<%= values.coverageStartsAt || '' %>" required
+               <%- errors.coverageStartsAt ? 'aria-invalid="true" aria-describedby="coverageStartsAt-error"' : '' %>>
+        <% if (errors.coverageStartsAt) { %><p class="field__error" id="coverageStartsAt-error"><%= errors.coverageStartsAt[0] %></p><% } %>
       </div>
 
       <div class="field">
         <label class="field__label" for="coverageEndsAt">Cover ends</label>
         <input class="field__input" type="date" id="coverageEndsAt" name="coverageEndsAt"
-               value="<%= values.coverageEndsAt || '' %>" required>
-        <% if (errors.coverageEndsAt) { %><p class="field__error"><%= errors.coverageEndsAt[0] %></p><% } %>
+               value="<%= values.coverageEndsAt || '' %>" required
+               <%- errors.coverageEndsAt ? 'aria-invalid="true" aria-describedby="coverageEndsAt-error"' : '' %>>
+        <% if (errors.coverageEndsAt) { %><p class="field__error" id="coverageEndsAt-error"><%= errors.coverageEndsAt[0] %></p><% } %>
       </div>
     </div>
 

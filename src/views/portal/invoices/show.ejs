@@ -26,30 +26,32 @@
     <div><dt>Due</dt><dd><%= format.formatDate(invoice.dueAt) %></dd></div>
   </dl>
 
-  <table class="table">
-    <thead>
-      <tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Total</th></tr>
-    </thead>
-    <tbody>
-      <% invoice.lineItems.forEach(function (item) { %>
-        <tr>
-          <td><%= item.description %></td>
-          <td><%= item.quantity %></td>
-          <td><%= format.formatMoney(item.unitPriceMinor, invoice.currency) %></td>
-          <td><%= format.formatMoney(item.totalMinor, invoice.currency) %></td>
-        </tr>
-      <% }) %>
-    </tbody>
-    <tfoot>
-      <tr><th scope="row" colspan="3">Subtotal</th><td><%= format.formatMoney(invoice.subtotalMinor, invoice.currency) %></td></tr>
-      <% if (invoice.taxMinor > 0) { %>
-        <tr><th scope="row" colspan="3">Tax</th><td><%= format.formatMoney(invoice.taxMinor, invoice.currency) %></td></tr>
-      <% } %>
-      <tr><th scope="row" colspan="3">Total</th><td><strong><%= format.formatMoney(invoice.totalMinor, invoice.currency) %></strong></td></tr>
-      <tr><th scope="row" colspan="3">Paid</th><td><%= format.formatMoney(invoice.paidMinor, invoice.currency) %></td></tr>
-      <tr><th scope="row" colspan="3">Outstanding</th><td><strong><%= format.formatMoney(invoice.totalMinor - invoice.paidMinor, invoice.currency) %></strong></td></tr>
-    </tfoot>
-  </table>
+  <div class="table-scroll" role="region" aria-label="Invoice line items" tabindex="0">
+    <table class="table">
+      <thead>
+        <tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Total</th></tr>
+      </thead>
+      <tbody>
+        <% invoice.lineItems.forEach(function (item) { %>
+          <tr>
+            <td class="table__wrap"><%= item.description %></td>
+            <td><%= item.quantity %></td>
+            <td><%= format.formatMoney(item.unitPriceMinor, invoice.currency) %></td>
+            <td><%= format.formatMoney(item.totalMinor, invoice.currency) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+      <tfoot>
+        <tr><th scope="row" colspan="3">Subtotal</th><td><%= format.formatMoney(invoice.subtotalMinor, invoice.currency) %></td></tr>
+        <% if (invoice.taxMinor > 0) { %>
+          <tr><th scope="row" colspan="3">Tax</th><td><%= format.formatMoney(invoice.taxMinor, invoice.currency) %></td></tr>
+        <% } %>
+        <tr><th scope="row" colspan="3">Total</th><td><strong><%= format.formatMoney(invoice.totalMinor, invoice.currency) %></strong></td></tr>
+        <tr><th scope="row" colspan="3">Paid</th><td><%= format.formatMoney(invoice.paidMinor, invoice.currency) %></td></tr>
+        <tr><th scope="row" colspan="3">Outstanding</th><td><strong><%= format.formatMoney(invoice.totalMinor - invoice.paidMinor, invoice.currency) %></strong></td></tr>
+      </tfoot>
+    </table>
+  </div>
 </section>
 
 <% if (['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)) { %>
@@ -77,7 +79,7 @@
         multer parses the body, so it never sees a `_csrf` body field. %>
     <form class="form form--inline" method="post"
           action="/portal/invoices/<%= invoice.id %>/proof-of-payment?_csrf=<%= encodeURIComponent(csrfToken) %>"
-          enctype="multipart/form-data">
+          enctype="multipart/form-data" data-max-total-bytes="4194304" data-max-file-bytes="4194304">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
       <div class="field">
@@ -104,7 +106,8 @@
       <div class="field">
         <label class="field__label" for="document">Receipt or confirmation</label>
         <input class="field__file" type="file" id="document" name="document" required
-               accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx">
+               accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx" aria-describedby="document-limit">
+        <p class="field__hint" id="document-limit">Up to 4&nbsp;MB per upload.</p>
       </div>
 
       <button class="button button--primary" type="submit">Submit for confirmation</button>
@@ -115,35 +118,37 @@
 <% if (invoice.payments.length) { %>
   <section class="panel">
     <h2 class="panel__title">Payment history</h2>
-    <table class="table">
-      <thead>
-        <tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Receipt</span></th></tr>
-      </thead>
-      <tbody>
-        <% invoice.payments.forEach(function (payment) { %>
-          <tr>
-            <td><%= format.formatDate(payment.paidAt || payment.createdAt) %></td>
-            <td><%= format.humaniseEnum(payment.method) %></td>
-            <td>
-              <%= format.formatMoney(payment.amountMinor, payment.currency) %>
-              <% if (payment.refundedMinor > 0) { %>
-                <br><small>Refunded <%= format.formatMoney(payment.refundedMinor, payment.currency) %></small>
-              <% } %>
-            </td>
-            <td>
-              <span class="badge badge--<%= payment.status === 'SUCCEEDED' ? 'positive' : payment.status === 'FAILED' ? 'negative' : 'neutral' %>">
-                <%= format.humaniseEnum(payment.status) %>
-              </span>
-            </td>
-            <td>
-              <% if (payment.status === 'SUCCEEDED') { %>
-                <a class="link-button" href="/portal/invoices/<%= invoice.id %>/payments/<%= payment.id %>/receipt" target="_blank" rel="noopener">Receipt</a>
-              <% } %>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
+    <div class="table-scroll" role="region" aria-label="Payment history" tabindex="0">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Receipt</span></th></tr>
+        </thead>
+        <tbody>
+          <% invoice.payments.forEach(function (payment) { %>
+            <tr>
+              <td><%= format.formatDate(payment.paidAt || payment.createdAt) %></td>
+              <td><%= format.humaniseEnum(payment.method) %></td>
+              <td>
+                <%= format.formatMoney(payment.amountMinor, payment.currency) %>
+                <% if (payment.refundedMinor > 0) { %>
+                  <br><small>Refunded <%= format.formatMoney(payment.refundedMinor, payment.currency) %></small>
+                <% } %>
+              </td>
+              <td>
+                <span class="badge badge--<%= payment.status === 'SUCCEEDED' ? 'positive' : payment.status === 'FAILED' ? 'negative' : 'neutral' %>">
+                  <%= format.humaniseEnum(payment.status) %>
+                </span>
+              </td>
+              <td>
+                <% if (payment.status === 'SUCCEEDED') { %>
+                  <a class="link-button" href="/portal/invoices/<%= invoice.id %>/payments/<%= payment.id %>/receipt" target="_blank" rel="noopener">Receipt</a>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
   </section>
 <% } %>
 

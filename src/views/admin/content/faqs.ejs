@@ -12,12 +12,12 @@
     <tbody>
       <% faqs.forEach(function (faq) { %>
         <tr>
-          <td><%= faq.question %></td>
-          <td><%= faq.topic %></td>
-          <td><%= faq.country ? faq.country.name : 'General' %></td>
-          <td><%= format.humaniseEnum(faq.status) %></td>
-          <td><%= faq.displayOrder %></td>
-          <td class="table__actions"><a class="link-button" href="/admin/content/faqs/<%= faq.id %>/edit">Edit</a></td>
+          <td data-label="Question"><%= faq.question %></td>
+          <td data-label="Topic"><%= faq.topic %></td>
+          <td data-label="Country"><%= faq.country ? faq.country.name : 'General' %></td>
+          <td data-label="Status"><%= format.humaniseEnum(faq.status) %></td>
+          <td data-label="Order"><%= faq.displayOrder %></td>
+          <td data-label="Actions" class="table__actions"><a class="link-button" href="/admin/content/faqs/<%= faq.id %>/edit">Edit</a></td>
         </tr>
       <% }) %>
     </tbody>

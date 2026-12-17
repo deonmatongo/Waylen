@@ -2,7 +2,7 @@
   <%- include('../../partials/empty-state', {
         heading: 'No applications yet',
         message: 'Once your documents have been reviewed, your counsellor will add your recommended programme/application here.',
-        actionHref: '/portal/documents',
+        actionHref: '/portal/documents/checklist',
         actionLabel: 'View application checklist'
       }) %>
 <% } else { %>
@@ -35,15 +35,16 @@
 
           <ol class="mini-path" aria-label="Application status">
             <% cardPath.forEach(function (label, index) { %>
-              <li class="mini-path__step<%= index < step ? ' mini-path__step--complete' : index === step ? ' mini-path__step--current' : '' %>">
-                <%= label %>
+              <li class="mini-path__step<%= index < step ? ' mini-path__step--complete' : index === step ? ' mini-path__step--current' : '' %>"
+                  <%- index === step ? 'aria-current="step"' : '' %>>
+                <%= label %><% if (index < step) { %><span class="visually-hidden"> (completed)</span><% } %>
               </li>
             <% }) %>
           </ol>
         </div>
 
         <div class="record-list__actions">
-          <span class="badge badge--neutral"><%= format.humaniseEnum(application.outcome) %></span>
+          <%- include('../../partials/outcome-badge', { outcome: application.outcome }) %>
           <a class="button button--secondary button--small" href="/portal/applications/<%= application.id %>">
             View
           </a>

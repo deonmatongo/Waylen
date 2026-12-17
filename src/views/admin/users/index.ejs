@@ -50,25 +50,26 @@
     <tbody>
       <% users.forEach(function (user) { %>
         <tr>
-          <td>
+          <td data-label="Name">
             <%= user.fullName %>
             <small class="table__hint"><%= user.email %></small>
             <% if (user.staffProfile && user.staffProfile.jobTitle) { %>
               <small class="table__hint"><%= user.staffProfile.jobTitle %></small>
             <% } %>
-            <form method="post" action="/admin/users/<%= user.id %>/reset-mfa" class="inline-form">
+            <form method="post" action="/admin/users/<%= user.id %>/reset-mfa" class="inline-form"
+                  data-confirm="Reset two-factor authentication for <%= user.fullName %>? They will have to set it up again at their next sign-in." data-confirm-label="Reset MFA">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button class="link-button link-button--danger" type="submit">Reset MFA</button>
             </form>
           </td>
-          <td><%= format.humaniseEnum(user.role) %></td>
-          <td>
+          <td data-label="Role"><%= format.humaniseEnum(user.role) %></td>
+          <td data-label="Status">
             <span class="badge badge--<%= user.status === 'ACTIVE' ? 'positive' : 'negative' %>">
               <%= format.humaniseEnum(user.status) %>
             </span>
           </td>
-          <td><%= user.lastLoginAt ? format.relativeTime(user.lastLoginAt) : 'Never' %></td>
-          <td class="table__actions">
+          <td data-label="Last signed in"><%= user.lastLoginAt ? format.relativeTime(user.lastLoginAt) : 'Never' %></td>
+          <td data-label="Actions" class="table__actions">
             <form method="post" action="/admin/users/<%= user.id %>/role" class="inline-form">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <select class="field__select field__select--inline" name="role" aria-label="Change role">
@@ -89,7 +90,8 @@
             <% } %>
 
             <% if (user.status === 'ACTIVE') { %>
-              <form method="post" action="/admin/users/<%= user.id %>/suspend" class="inline-form">
+              <form method="post" action="/admin/users/<%= user.id %>/suspend" class="inline-form"
+                    data-confirm="Suspend <%= user.fullName %>? They will be signed out and unable to sign in until reactivated." data-confirm-label="Suspend user">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <button class="link-button link-button--danger" type="submit">Suspend</button>
               </form>
