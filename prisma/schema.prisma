@@ -820,6 +820,10 @@ model Invoice {
   dueAt       DateTime?
   paidAt      DateTime?
   reminderSentAt DateTime?
+  /// Short lease taken while a gateway checkout is being opened, so two
+  /// concurrent "Pay now" requests cannot both create a session (see
+  /// billingService.claimCheckout). Null when no checkout is being opened.
+  checkoutClaimedUntil DateTime?
 
   lineItems    InvoiceLineItem[]
   payments     Payment[]
@@ -873,6 +877,15 @@ model Payment {
   receiptChecksum String?
   paidAt      DateTime?
   failureReason String?
+  /// Gateway chargeback state — Stripe dispute status (needs_response,
+  /// under_review, won, lost, ...). Null when the payment was never disputed.
+  disputeStatus    String?
+  /// Gateway dispute id (Stripe `dp_...`)
+  disputeReference String?
+  /// Amount withdrawn by a LOST dispute, in minor units. Also counted in
+  /// refundedMinor; kept separately because the gateway's own cumulative
+  /// "amount refunded" does not include chargebacks.
+  chargebackMinor  Int @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

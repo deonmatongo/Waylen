@@ -3,6 +3,14 @@
  */
 import type { PaymentMethod } from '@prisma/client';
 
+/**
+ * How long a gateway checkout is treated as "still open in the student's
+ * browser". Stripe sessions are created to expire at exactly this point (its
+ * minimum is 30 minutes), so the app never believes a session is dead while
+ * the student can still pay it.
+ */
+export const ACTIVE_CHECKOUT_WINDOW_MS = 60 * 60 * 1000;
+
 export type GatewayProvider = 'stripe' | 'paystack' | 'flutterwave';
 
 export interface CheckoutSessionInput {
