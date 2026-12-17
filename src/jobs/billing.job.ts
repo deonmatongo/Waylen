@@ -4,7 +4,7 @@
 import { logger } from '../config/logger.js';
 import { billingService } from '../services/billing.service.js';
 import { features } from '../config/env.js';
-import { JOB_BATCH_SIZE, runBatch, type BatchResult } from './batch.js';
+import { JOB_START_BUDGET_MS, runSweep, type BatchResult } from './batch.js';
 
 /** An overdue invoice is re-reminded at most this often. */
 const REMINDER_INTERVAL_DAYS = 3;
@@ -15,6 +15,7 @@ export interface OverdueRunOptions {
   batchSize?: number;
   concurrency?: number;
   budgetMs?: number;
+  itemTimeoutMs?: number;
   clock?: () => number;
 }
 
@@ -29,19 +30,26 @@ export async function flagOverdueInvoices(
   if (count > 0) logger.info({ count }, 'Invoices marked overdue');
 
   // Each invoice is claimed atomically inside `recordReminderSent`, right
-  // before its reminder goes out, so a repeated or overlapping run skips
-  // anything reminded within the interval, and candidates this run never
-  // reaches (time budget) stay unclaimed for the next one.
-  const candidates = await billingService.listReminderCandidates(
-    REMINDER_INTERVAL_DAYS,
-    options.batchSize ?? JOB_BATCH_SIZE,
-  );
-  const result = await runBatch(
+  // before its reminder goes out, so overlapping runs skip anything reminded
+  // within the interval and candidates this run never reaches stay unclaimed.
+  // There is no release on a per-item timeout: the claim lives in
+  // billingService. A timed-out invoice is reminded again after the interval,
+  // and dispatch records a failed email for the notification-retry cron.
+  // The service can't exclude ids, so runSweep filters attempted ones out.
+  const result = await runSweep(
     'overdue-invoice-reminders',
-    candidates,
+    (_excludeIds, take) => billingService.listReminderCandidates(REMINDER_INTERVAL_DAYS, take),
+    (invoiceId) => invoiceId,
     (invoiceId) =>
       billingService.recordReminderSent(invoiceId, { minIntervalDays: REMINDER_INTERVAL_DAYS }),
-    { startedAt, now: clock, concurrency: options.concurrency, budgetMs: options.budgetMs },
+    {
+      batchSize: options.batchSize,
+      concurrency: options.concurrency,
+      itemTimeoutMs: options.itemTimeoutMs,
+      // markOverdue above counts against the same budget.
+      budgetMs: (options.budgetMs ?? JOB_START_BUDGET_MS) - (clock() - startedAt),
+      now: clock,
+    },
   );
   if (result.succeeded > 0) logger.info({ count: result.succeeded }, 'Overdue invoice reminders sent');
 

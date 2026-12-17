@@ -87,7 +87,8 @@ function getTransporter(): Transporter {
       secure: env.MAIL_SECURE,
       auth: env.MAIL_USER ? { user: env.MAIL_USER, pass: env.MAIL_PASSWORD } : undefined,
       ...(onVercel
-        ? { pool: false, connectionTimeout: 5_000, greetingTimeout: 5_000, socketTimeout: 10_000 }
+        ? // Connect + greeting (6s) fit inside the cron's 8s per-item timeout (jobs/batch.ts).
+          { pool: false, connectionTimeout: 3_000, greetingTimeout: 3_000, socketTimeout: 6_000 }
         : { pool: true, maxConnections: 5 }),
     });
   }

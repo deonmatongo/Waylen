@@ -41,7 +41,14 @@ vi.mock('../../src/config/env.js', async (importOriginal) => {
   return { ...actual, features: { ...actual.features, payments: true } };
 });
 
-import { runBatch, JOB_BATCH_SIZE, JOB_CONCURRENCY, JOB_TIME_BUDGET_MS } from '../../src/jobs/batch.js';
+import {
+  runBatch,
+  JOB_BATCH_SIZE,
+  JOB_CONCURRENCY,
+  JOB_ITEM_TIMEOUT_MS,
+  JOB_START_BUDGET_MS,
+  MAX_RUN_MS,
+} from '../../src/jobs/batch.js';
 import { sendAppointmentReminders, sendWebinarReminders } from '../../src/jobs/reminders.job.js';
 import { flagOverdueInvoices } from '../../src/jobs/billing.job.js';
 
@@ -84,10 +91,13 @@ beforeEach(() => {
 });
 
 describe('limits', () => {
-  it('keeps the run well inside maxDuration=30s', () => {
-    expect(JOB_TIME_BUDGET_MS).toBeLessThanOrEqual(20_000);
+  it('keeps the start budget plus one item timeout under ~25s (maxDuration=30s)', () => {
+    expect(JOB_START_BUDGET_MS).toBeLessThanOrEqual(12_000);
+    expect(JOB_ITEM_TIMEOUT_MS).toBeLessThanOrEqual(8_000);
+    expect(MAX_RUN_MS).toBe(JOB_START_BUDGET_MS + JOB_ITEM_TIMEOUT_MS);
+    expect(MAX_RUN_MS).toBeLessThanOrEqual(25_000);
     expect(JOB_CONCURRENCY).toBe(5);
-    expect(JOB_BATCH_SIZE).toBeGreaterThan(0);
+    expect(JOB_BATCH_SIZE).toBe(100);
   });
 });
 
@@ -237,5 +247,104 @@ describe('flagOverdueInvoices', () => {
     expect(mocks.recordReminderSent).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({ deferred: 1, timedOut: true });
     expect(mocks.expireStalePendingPayments).not.toHaveBeenCalled();
+  });
+});
+
+describe('per-item timeout', () => {
+  it('abandons a hung item, runs onTimeout and carries on with the rest', async () => {
+    const released: number[] = [];
+    const result = await runBatch(
+      't',
+      [1, 2],
+      (n) => (n === 1 ? new Promise<boolean>(() => {}) : Promise.resolve(true)),
+      {
+        concurrency: 1,
+        itemTimeoutMs: 20,
+        onTimeout: (n) => {
+          released.push(n);
+          return Promise.resolve();
+        },
+      },
+    );
+    expect(released).toEqual([1]);
+    expect(result).toMatchObject({ succeeded: 1, failed: 1 });
+  });
+
+  it('releases a reminder claim when the send hangs, and re-stamps if it lands late', async () => {
+    const late = deferred();
+    mocks.regFindMany.mockResolvedValue([reg('r1')]);
+    mocks.send.mockImplementation(() => late.promise);
+
+    const result = await sendWebinarReminders({ itemTimeoutMs: 20 });
+
+    expect(result.failed).toBe(1);
+    expect(mocks.regUpdate).toHaveBeenCalledWith({ where: { id: 'r1' }, data: { reminderSentAt: null } });
+
+    // The send finishes after the claim was released: stamp it again so the
+    // next run doesn't send a duplicate.
+    late.resolve();
+    await vi.waitFor(() =>
+      expect(mocks.regUpdate).toHaveBeenLastCalledWith({
+        where: { id: 'r1' },
+        data: { reminderSentAt: expect.any(Date) },
+      }),
+    );
+  });
+});
+
+describe('backlogs larger than one batch', () => {
+  /** In-memory stand-in for the appointments table, honouring where/take. */
+  function appointmentTable(count: number) {
+    const rows = new Map(
+      Array.from({ length: count }, (_, i) => [`a${i}`, { ...appt(`a${i}`), reminderSentAt: null as Date | null }]),
+    );
+    mocks.apptFindMany.mockImplementation(
+      (args: { where: { id?: { notIn: string[] } }; take: number }) => {
+        const excluded = new Set(args.where.id?.notIn ?? []);
+        return Promise.resolve(
+          [...rows.values()]
+            .filter((r) => r.reminderSentAt === null && !excluded.has(r.id))
+            .slice(0, args.take),
+        );
+      },
+    );
+    mocks.apptUpdateMany.mockImplementation((args: { where: { id: string } }) => {
+      const row = rows.get(args.where.id)!;
+      if (row.reminderSentAt) return Promise.resolve({ count: 0 });
+      row.reminderSentAt = new Date();
+      return Promise.resolve({ count: 1 });
+    });
+    mocks.apptUpdate.mockImplementation((args: { where: { id: string }; data: { reminderSentAt: Date | null } }) => {
+      rows.get(args.where.id)!.reminderSentAt = args.data.reminderSentAt;
+      return Promise.resolve({});
+    });
+    return rows;
+  }
+
+  it('processes every eligible row in one run when time allows (250 rows, batches of 100)', async () => {
+    const rows = appointmentTable(250);
+
+    const result = await sendAppointmentReminders();
+
+    expect(result).toMatchObject({ succeeded: 250, failed: 0, deferred: 0, timedOut: false });
+    expect(mocks.send).toHaveBeenCalledTimes(250);
+    expect([...rows.values()].every((r) => r.reminderSentAt !== null)).toBe(true);
+    expect(mocks.apptFindMany.mock.calls.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('does not loop on a released failure within the same run', async () => {
+    appointmentTable(3);
+    mocks.send.mockImplementation((m: { to: string }) =>
+      m.to.startsWith('a1@') ? Promise.reject(new Error('smtp')) : Promise.resolve(),
+    );
+
+    const result = await sendAppointmentReminders({ batchSize: 2 });
+
+    expect(result).toMatchObject({ succeeded: 2, failed: 1 });
+    // a1 was released and is eligible again, but this run must not retry it.
+    expect(mocks.send.mock.calls.filter((c) => (c[0] as { to: string }).to.startsWith('a1@'))).toHaveLength(1);
+    const lastWhere = (mocks.apptFindMany.mock.calls.at(-1)![0] as { where: { id: { notIn: string[] } } }).where;
+    // The second fetch already excluded both attempted ids, including the released a1.
+    expect(lastWhere.id.notIn).toEqual(['a0', 'a1']);
   });
 });

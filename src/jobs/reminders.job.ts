@@ -12,7 +12,7 @@ import { notificationService } from '../services/notification.service.js';
 import { mailService } from '../services/mail.service.js';
 import { APPOINTMENT_TYPE_LABELS } from '../config/constants.js';
 import { businessFormatter } from '../services/availability.service.js';
-import { JOB_BATCH_SIZE, runBatch, type BatchOptions, type BatchResult } from './batch.js';
+import { runSweep, type BatchResult, type SweepOptions } from './batch.js';
 
 /**
  * How far ahead appointment reminders look. Vercel Cron runs the sweep once a
@@ -29,58 +29,68 @@ export interface ReminderRunOptions {
   batchSize?: number;
   concurrency?: number;
   budgetMs?: number;
-  /** Millisecond clock for the time budget, injectable for tests. */
+  itemTimeoutMs?: number;
+  /** Millisecond clock for the start budget, injectable for tests. */
   clock?: () => number;
 }
 
-function batchOptions(options: ReminderRunOptions): BatchOptions {
-  const clock = options.clock ?? Date.now;
+function sweepOptions<T>(
+  options: ReminderRunOptions,
+  onTimeout: (item: T) => Promise<unknown>,
+): SweepOptions<T> {
   return {
-    startedAt: clock(),
-    now: clock,
+    batchSize: options.batchSize,
     concurrency: options.concurrency,
     budgetMs: options.budgetMs,
+    itemTimeoutMs: options.itemTimeoutMs,
+    now: options.clock,
+    onTimeout,
   };
 }
+
+const releaseAppointment = (id: string) =>
+  prisma.appointment.update({ where: { id }, data: { reminderSentAt: null } });
+const releaseRegistration = (id: string) =>
+  prisma.webinarRegistration.update({ where: { id }, data: { reminderSentAt: null } });
 
 /** Reminds attendees of appointments starting within the look-ahead window, once each. */
 export async function sendAppointmentReminders(
   options: { now?: Date; lookaheadHours?: number } & ReminderRunOptions = {},
 ): Promise<BatchResult> {
-  const limits = batchOptions(options);
   const now = options.now ?? new Date();
   const windowEnd = new Date(
     now.getTime() + (options.lookaheadHours ?? APPOINTMENT_REMINDER_LOOKAHEAD_HOURS) * 3_600_000,
   );
   const formatter = businessFormatter();
 
-  const appointments = await prisma.appointment.findMany({
-    where: {
-      status: 'CONFIRMED',
-      startsAt: { gte: now, lte: windowEnd },
-      reminderSentAt: null,
-    },
-    select: {
-      id: true,
-      reference: true,
-      type: true,
-      format: true,
-      startsAt: true,
-      meetingUrl: true,
-      location: true,
-      guestName: true,
-      guestEmail: true,
-      studentProfile: { select: { userId: true } },
-    },
-    // Soonest first, so a capped or cut-short run serves the most urgent.
-    orderBy: { startsAt: 'asc' },
-    take: options.batchSize ?? JOB_BATCH_SIZE,
-  });
-
-  const result = await runBatch(
+  const result = await runSweep(
     'appointment-reminders',
-    appointments,
-    async (appointment) => {
+    (excludeIds, take) =>
+      prisma.appointment.findMany({
+        where: {
+          status: 'CONFIRMED',
+          startsAt: { gte: now, lte: windowEnd },
+          reminderSentAt: null,
+          ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
+        },
+        select: {
+          id: true,
+          reference: true,
+          type: true,
+          format: true,
+          startsAt: true,
+          meetingUrl: true,
+          location: true,
+          guestName: true,
+          guestEmail: true,
+          studentProfile: { select: { userId: true } },
+        },
+        // Soonest first, so a run cut short serves the most urgent.
+        orderBy: { startsAt: 'asc' },
+        take,
+      }),
+    (appointment) => appointment.id,
+    async (appointment, ctx) => {
       // Claim the row right before sending so two overlapping runs cannot both
       // remind, and rows this run never reaches stay unclaimed for the next.
       const claim = await prisma.appointment.updateMany({
@@ -117,52 +127,51 @@ export async function sendAppointmentReminders(
             data: { fullName: appointment.guestName, ...data },
           });
         }
-        return true;
       } catch (err) {
         // Release the claim so the next run retries; one failure must not stop the batch.
         logger.error({ err, appointmentId: appointment.id }, 'Appointment reminder failed');
-        await prisma.appointment
-          .update({ where: { id: appointment.id }, data: { reminderSentAt: null } })
-          .catch((releaseErr) => logger.error({ err: releaseErr }, 'Could not release reminder claim'));
+        await releaseAppointment(appointment.id).catch((releaseErr) =>
+          logger.error({ err: releaseErr }, 'Could not release reminder claim'),
+        );
         throw err;
       }
+      // Sent after the claim was released for taking too long: re-stamp so the
+      // next run doesn't send it again (best effort).
+      if (ctx.timedOut) await restamp(() => stampAppointment(appointment.id));
+      return true;
     },
-    limits,
+    sweepOptions(options, (appointment: { id: string }) => releaseAppointment(appointment.id)),
   );
 
-  if (appointments.length > 0) {
-    logger.info({ ...result, fetched: appointments.length }, 'Appointment reminders processed');
-  }
+  if (result.fetched > 0) logger.info(result, 'Appointment reminders processed');
   return result;
 }
 
 /** Reminds webinar registrants 24 hours ahead (PRD §4.5). */
-export async function sendWebinarReminders(
-  options: ReminderRunOptions = {},
-): Promise<BatchResult> {
-  const limits = batchOptions(options);
+export async function sendWebinarReminders(options: ReminderRunOptions = {}): Promise<BatchResult> {
   const now = new Date();
   const windowEnd = new Date(now.getTime() + 24 * 3_600_000);
 
-  const registrations = await prisma.webinarRegistration.findMany({
-    where: {
-      reminderSentAt: null,
-      webinar: { status: 'PUBLISHED', startsAt: { gte: now, lte: windowEnd } },
-    },
-    select: {
-      id: true,
-      fullName: true,
-      email: true,
-      webinar: { select: { title: true, startsAt: true, joinUrl: true, location: true } },
-    },
-    orderBy: { webinar: { startsAt: 'asc' } },
-    take: options.batchSize ?? JOB_BATCH_SIZE,
-  });
-
-  const result = await runBatch(
+  const result = await runSweep(
     'webinar-reminders',
-    registrations,
-    async (registration) => {
+    (excludeIds, take) =>
+      prisma.webinarRegistration.findMany({
+        where: {
+          reminderSentAt: null,
+          webinar: { status: 'PUBLISHED', startsAt: { gte: now, lte: windowEnd } },
+          ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
+        },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          webinar: { select: { title: true, startsAt: true, joinUrl: true, location: true } },
+        },
+        orderBy: { webinar: { startsAt: 'asc' } },
+        take,
+      }),
+    (registration) => registration.id,
+    async (registration, ctx) => {
       // Claim first (as for appointments) so overlapping runs can't double-send.
       const claim = await prisma.webinarRegistration.updateMany({
         where: { id: registration.id, reminderSentAt: null },
@@ -183,20 +192,28 @@ export async function sendWebinarReminders(
             location: registration.webinar.location,
           },
         });
-        return true;
       } catch (err) {
         logger.error({ err, registrationId: registration.id }, 'Webinar reminder failed');
-        await prisma.webinarRegistration
-          .update({ where: { id: registration.id }, data: { reminderSentAt: null } })
-          .catch((releaseErr) => logger.error({ err: releaseErr }, 'Could not release reminder claim'));
+        await releaseRegistration(registration.id).catch((releaseErr) =>
+          logger.error({ err: releaseErr }, 'Could not release reminder claim'),
+        );
         throw err;
       }
+      if (ctx.timedOut) await restamp(() => stampRegistration(registration.id));
+      return true;
     },
-    limits,
+    sweepOptions(options, (registration: { id: string }) => releaseRegistration(registration.id)),
   );
 
-  if (registrations.length > 0) {
-    logger.info({ ...result, fetched: registrations.length }, 'Webinar reminders processed');
-  }
+  if (result.fetched > 0) logger.info(result, 'Webinar reminders processed');
   return result;
+}
+
+const stampAppointment = (id: string) =>
+  prisma.appointment.update({ where: { id }, data: { reminderSentAt: new Date() } });
+const stampRegistration = (id: string) =>
+  prisma.webinarRegistration.update({ where: { id }, data: { reminderSentAt: new Date() } });
+
+async function restamp(write: () => Promise<unknown>): Promise<void> {
+  await write().catch((err: unknown) => logger.error({ err }, 'Could not re-stamp late reminder'));
 }
