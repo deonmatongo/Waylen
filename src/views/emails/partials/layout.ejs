@@ -11,15 +11,12 @@
 
   Reads appName, appUrl, currentYear (always set by mail.service) and, when
   given, `showPreferences` (default true; false for staff / pre-account mail)
-  and `companyAddress` (falls back to a placeholder until the client confirms
-  the registered address).
+  and `companyAddress` (the address line is omitted when it is missing).
 %>
 <%
   var emailBase = String(typeof appUrl !== 'undefined' && appUrl ? appUrl : '').replace(/\/+$/, '');
   var emailShowPrefs = typeof showPreferences === 'undefined' || showPreferences !== false;
-  var emailAddress = typeof companyAddress !== 'undefined' && companyAddress
-    ? companyAddress
-    : '[Registered company address — to be confirmed]';
+  var emailAddress = typeof companyAddress !== 'undefined' && companyAddress ? String(companyAddress) : '';
 %>
 <% if (part === 'open') { %>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
@@ -58,7 +55,9 @@
               <a href="<%= emailBase %>/portal/settings" style="color:#6b7688;">Account settings</a>
               <% } %>
             </p>
+            <% if (emailAddress) { %>
             <p style="margin:0;"><%= appName %> · <%= emailAddress %></p>
+            <% } %>
           </td>
         </tr>
 

@@ -95,9 +95,6 @@
   --brand-blue-rule: rgba(var(--rgb-blue-600), 0.35); /* (was --corp-rule) */
   --brand-surface: var(--grey-100); /* #f3f5fb (was --corp-grey) */
   --brand-line: var(--grey-200); /* #dadde5 (was --corp-line) */
-  /* Deprecated alias — still read by inline SVG strokes in
-     views/public/home.ejs. Remove once that view uses --brand-navy. */
-  --corp-navy: var(--brand-navy);
 
   /* Surfaces — light tints used by controls, lists and the app canvas */
   --surface-control-disabled: #f5f6f8;
