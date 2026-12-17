@@ -1,10 +1,10 @@
 <%# PRD §5.4, §10 — the operational picture on one screen. %>
-<div class="dash-welcome" style="margin-bottom:var(--sp-5)">
+<div class="dash-welcome">
   <div class="dash-welcome__inner">
     <p class="dash-welcome__greeting">Operations overview</p>
     <p class="dash-welcome__status">
       <span class="dash-welcome__badge">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="dash-welcome__badge-icon" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         Live
       </span>
       <span>Real-time snapshot · Back office</span>
@@ -48,8 +48,9 @@
     // Pipeline stage is ordinal (re-ordering it would change its meaning), so
     // it takes a single-hue ramp with monotone lightness rather than distinct
     // categorical colors — the earliest stage is the lightest step, the last
-    // (Enrolled) the darkest.
-    var pipelineRamp = ['#dbe4fb', '#b7c9f7', '#93aef2', '#6f93ee', '#4b78e9', '#2847d8', '#1f3474'];
+    // (Enrolled) the darkest. Colours: --chart-ramp-* tokens, applied by the
+    // .bar-chart__fill--step-N classes (public/css/partials/16-*.css).
+    var pipelineSteps = 7;
     var pipelineMax = Math.max.apply(null, pipeline.map(function (s) { return s.count; }).concat([1]));
   %>
   <section class="panel">
@@ -65,7 +66,7 @@
         <li class="bar-chart__row">
           <span class="bar-chart__label"><%= step.label %></span>
           <span class="bar-chart__track">
-            <span class="bar-chart__fill" style="width:<%= pipelineMax ? (step.count / pipelineMax * 100) : 0 %>%;background:<%= pipelineRamp[i % pipelineRamp.length] %>"></span>
+            <span class="bar-chart__fill bar-chart__fill--step-<%= i % pipelineSteps %>" style="width:<%= pipelineMax ? (step.count / pipelineMax * 100) : 0 %>%"></span>
           </span>
           <span class="bar-chart__value"><%= step.count %></span>
         </li>
@@ -87,7 +88,8 @@
       <%
         // Nominal categorical (type has no inherent order) — the validated
         // default 8-hue set, slots 1–4 (blue/orange/aqua/yellow), fixed order.
-        var donutColors = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100'];
+        // Colours: --chart-cat-* tokens via the --cat-N modifier classes.
+        var donutSlots = 4;
         var donutTotal = appointmentsByType.reduce(function (sum, d) { return sum + d.count; }, 0);
         var R = 60, CX = 80, CY = 80, STROKE = 28;
         var circumference = 2 * Math.PI * R;
@@ -100,9 +102,9 @@
             <% appointmentsByType.forEach(function (entry, i) { %>
               <% var length = (entry.count / donutTotal) * circumference; %>
               <circle
+                class="donut-chart__segment--cat-<%= i % donutSlots %>"
                 cx="<%= CX %>" cy="<%= CY %>" r="<%= R %>"
                 fill="none"
-                stroke="<%= donutColors[i % donutColors.length] %>"
                 stroke-width="<%= STROKE %>"
                 stroke-dasharray="<%= Math.max(length - gap, 0) %> <%= circumference - Math.max(length - gap, 0) %>"
                 stroke-dashoffset="<%= -cursor %>"><title><%= entry.label %>: <%= entry.count %></title></circle>
@@ -119,7 +121,7 @@
       <ul class="donut-chart__legend">
         <% appointmentsByType.forEach(function (entry, i) { %>
           <li>
-            <span class="donut-chart__swatch" style="background:<%= donutColors[i % donutColors.length] %>"></span>
+            <span class="donut-chart__swatch donut-chart__swatch--cat-<%= i % donutSlots %>"></span>
             <span class="donut-chart__legend-label"><%= entry.label %></span>
             <span class="donut-chart__legend-value"><%= entry.count %></span>
           </li>

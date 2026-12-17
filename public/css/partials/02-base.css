@@ -141,6 +141,11 @@ hr.rule {
   border: 0;
 }
 
+/* Long unbroken strings (URIs, keys) that must wrap anywhere */
+.u-break-all {
+  word-break: break-all;
+}
+
 .skip-link {
   position: absolute;
   top: -100%;

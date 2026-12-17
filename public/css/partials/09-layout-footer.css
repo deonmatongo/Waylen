@@ -2,7 +2,7 @@
 
 .site-footer {
   background-color: var(--ink-900);
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(var(--rgb-white), 0.72);
   padding: var(--sp-7) var(--sp-4) var(--sp-4);
 }
 
@@ -41,7 +41,7 @@
 }
 
 .site-footer a {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(var(--rgb-white), 0.72);
 }
 
 .site-footer a:hover {
@@ -52,7 +52,7 @@
   max-width: var(--container);
   margin: 0 auto;
   padding-top: var(--sp-4);
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid rgba(var(--rgb-white), 0.12);
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-3) var(--sp-5);
@@ -70,7 +70,7 @@
   border: 0;
   background: none;
   font: inherit;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(var(--rgb-white), 0.72);
   cursor: pointer;
 }
 

@@ -15,17 +15,17 @@
    ══════════════════════════════════════════════════════════════════════════ */
 
 .app {
-  --app-accent: #2847d8;
-  --app-accent-hover: #1f3474;
-  --app-accent-bg: #eef2ff;
-  --app-accent-ink: #1f3474;
-  --app-ink: #171717;
-  --app-ink-muted: #6b6b6f;
-  --app-border: #e4e4e7;
-  --app-border-strong: #d4d4d8;
-  --app-bg: #ffffff;
-  --app-bg-muted: #fafafa;
-  --app-bg-hover: #f4f4f5;
+  --app-accent: var(--blue-600);
+  --app-accent-hover: var(--blue-700);
+  --app-accent-bg: var(--blue-050);
+  --app-accent-ink: var(--blue-700);
+  --app-ink: var(--neutral-900);
+  --app-ink-muted: var(--neutral-550);
+  --app-border: var(--neutral-200);
+  --app-border-strong: var(--neutral-300);
+  --app-bg: var(--white);
+  --app-bg-muted: var(--neutral-050);
+  --app-bg-hover: var(--neutral-100);
 }
 
 .app code,
@@ -125,6 +125,14 @@
   background: var(--app-accent-bg);
   border: 1px solid var(--app-accent);
   color: var(--app-accent-ink);
+}
+
+/* `.app code` (above) would otherwise restyle the reference chip; the old
+   inline rgba(white, 0.1) background was invisible on this white card. */
+.app .dash-welcome__ref {
+  background: var(--app-bg-hover);
+  padding: 1px 6px;
+  font-size: 0.8em;
 }
 
 /* ── Stat cards ──────────────────────────────────────────────────────────── */
@@ -258,7 +266,7 @@
 
 .app .link-button {
   color: var(--app-accent-ink);
-  border-bottom-color: rgba(31, 52, 116, 0.3);
+  border-bottom-color: rgba(var(--rgb-blue-700), 0.3);
 }
 
 .app .link-button:hover {

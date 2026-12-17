@@ -91,7 +91,7 @@ html[data-motion-ready] .reveal.is-visible {
   /* Slightly darker at the very top than mid-scroll — that's where the
      headline sits on every viewport, including the tall single-column
      mobile layout, so it needs the most protected contrast. */
-  background: linear-gradient(180deg, rgba(31, 52, 116, 0.4), rgba(31, 52, 116, 0.6) 55%, var(--corp-navy-mid) 95%);
+  background: linear-gradient(180deg, rgba(var(--rgb-blue-700), 0.4), rgba(var(--rgb-blue-700), 0.6) 55%, var(--brand-navy-mid) 95%);
   z-index: 1;
 }
 
@@ -218,7 +218,7 @@ html[data-motion-ready] .reveal.is-visible {
   vertical-align: middle;
   object-fit: cover;
   border-radius: 4px;
-  box-shadow: 0 0 0 1px rgba(11, 16, 32, 0.1);
+  box-shadow: 0 0 0 1px rgba(var(--rgb-ink-900), 0.1);
 }
 
 .flag-badge--lg {

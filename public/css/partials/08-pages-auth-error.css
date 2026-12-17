@@ -21,7 +21,7 @@
 .auth__title {
   font-size: var(--text-2xl);
   font-weight: 800;
-  color: var(--corp-navy);
+  color: var(--brand-navy);
   letter-spacing: -0.02em;
   margin-bottom: var(--sp-2);
 }
@@ -41,12 +41,12 @@
 .auth__aside {
   display: none;
   padding: var(--sp-8);
-  background: var(--corp-navy);
+  background: var(--brand-navy);
   color: var(--white);
   place-content: center;
   position: relative;
   overflow: hidden;
-  border-left: 4px solid var(--corp-gold);
+  border-left: 4px solid var(--brand-blue);
 }
 
 .auth__aside::before {
@@ -57,7 +57,7 @@
   width: 320px;
   height: 320px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(197,160,40,0.12) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(var(--rgb-blue-600), 0.12) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -69,7 +69,7 @@
   width: 240px;
   height: 240px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(197,160,40,0.08) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(var(--rgb-blue-600), 0.08) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -81,7 +81,7 @@
   font-size: var(--text-xl);
   font-style: italic;
   line-height: 1.55;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(var(--rgb-white), 0.88);
 }
 
 .auth__quote::before {
@@ -89,7 +89,7 @@
   display: block;
   font-size: 3.5rem;
   font-weight: 800;
-  color: var(--corp-gold);
+  color: var(--brand-blue);
   line-height: 1;
   margin-bottom: var(--sp-2);
   font-style: normal;
@@ -118,7 +118,7 @@
 .error-page__code {
   font-size: var(--text-4xl);
   font-weight: 900;
-  color: var(--corp-navy);
+  color: var(--brand-navy);
   opacity: 0.1;
   line-height: 1;
   margin-bottom: var(--sp-3);
@@ -128,10 +128,19 @@
   margin-top: var(--sp-6);
   padding: var(--sp-4);
   background-color: var(--ink-900);
-  color: #d8e0ec;
+  color: var(--text-on-dark-muted);
   border-radius: var(--radius);
   overflow-x: auto;
   font-size: var(--text-xs);
   text-align: left;
+}
+
+/* 2FA setup QR code (views/auth/security.ejs). White quiet zone so scanners
+   read it on any surface. */
+.qr {
+  width: 220px;
+  max-width: 100%;
+  background: var(--white);
+  padding: 4px;
 }
 

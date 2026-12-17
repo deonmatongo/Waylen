@@ -82,6 +82,88 @@
   --accent: var(--blue-600);
   --accent-hover: var(--blue-700);
 
+  /* Brand roles — read by the marketing site, buttons and app shell.
+     Merged from the old second :root block ("Corporate design tokens").
+     Formerly --corp-*: the --corp-gold* names outlived a gold-to-blue
+     palette swap and resolved to blue, so they were renamed for what they
+     are (--corp-gold → --brand-blue, -lt → -light, -bg → -tint). */
+  --brand-navy: var(--ink-700); /* #142243 */
+  --brand-navy-mid: var(--blue-700); /* #1f3474 */
+  --brand-blue: var(--blue-600); /* #2847d8 (was --corp-gold, --corp-navy-soft) */
+  --brand-blue-light: var(--blue-400); /* #6b84f0 (was --corp-gold-lt) */
+  --brand-blue-tint: var(--blue-050); /* #eef2ff (was --corp-gold-bg) */
+  --brand-blue-rule: rgba(var(--rgb-blue-600), 0.35); /* (was --corp-rule) */
+  --brand-surface: var(--grey-100); /* #f3f5fb (was --corp-grey) */
+  --brand-line: var(--grey-200); /* #dadde5 (was --corp-line) */
+  /* Deprecated alias — still read by inline SVG strokes in
+     views/public/home.ejs. Remove once that view uses --brand-navy. */
+  --corp-navy: var(--brand-navy);
+
+  /* Surfaces — light tints used by controls, lists and the app canvas */
+  --surface-control-disabled: #f5f6f8;
+  --surface-control-hover: #fafbfd;
+  --surface-tint: #f8faff;
+  --surface-tint-hover: #eef2fb;
+  --surface-row-hover: #f5f7fc;
+  --surface-unread: #f0f3fb;
+  --surface-app-canvas: #f2f4f9;
+  --surface-badge-neutral: #eef0f5;
+  --surface-table-head: #f4f4f2;
+  --text-on-dark-muted: #d8e0ec;
+
+  /* Extra palette steps */
+  --navy-800: #162d5e;
+  --navy-750: #1a3468;
+  --emerald-050: #ecfdf5;
+  --emerald-200: #a7f3d0;
+  --emerald-300: #6ee7b7;
+  --emerald-500: #10b981;
+  /* Neutral (zinc-like) greys — the app shell's own theme (.app --app-*) */
+  --neutral-050: #fafafa;
+  --neutral-100: #f4f4f5;
+  --neutral-200: #e4e4e7;
+  --neutral-300: #d4d4d8;
+  --neutral-550: #6b6b6f;
+  --neutral-900: #171717;
+
+  /* Portal mockup illustration on the home page (decorative only) */
+  --mockup-surface: #f8f9fc;
+  --mockup-card-tint: #eff2f8;
+  --mockup-dot-red: #ff6b6b;
+  --mockup-dot-amber: #ffd93d;
+  --mockup-dot-green: #6bcb77;
+
+  /* Data-viz colours (admin overview). Pipeline stage is ordinal, so it
+     takes a single-hue ramp light → dark; appointment type is nominal, so
+     it takes distinct categorical hues in a fixed order. */
+  --chart-ramp-1: #dbe4fb;
+  --chart-ramp-2: #b7c9f7;
+  --chart-ramp-3: #93aef2;
+  --chart-ramp-4: #6f93ee;
+  --chart-ramp-5: #4b78e9;
+  --chart-ramp-6: var(--blue-600);
+  --chart-ramp-7: var(--blue-700);
+  --chart-cat-1: #2a78d6;
+  --chart-cat-2: #eb6834;
+  --chart-cat-3: #1baf7a;
+  --chart-cat-4: #eda100;
+
+  /* RGB channels for translucent colours: rgba(var(--rgb-x), <alpha>).
+     --rgb-navy-shadow is the original navy (#0d1f4c), kept for the hairlines,
+     shadows and focus rings that were tuned against it. */
+  --rgb-ink-950: 8, 14, 32;
+  --rgb-ink-900: 11, 16, 32;
+  --rgb-navy-shadow: 13, 31, 76;
+  --rgb-navy-deep: 22, 35, 74;
+  --rgb-blue-700: 31, 52, 116;
+  --rgb-blue-600: 40, 71, 216;
+  --rgb-blue-300: 147, 169, 255;
+  --rgb-emerald-400: 52, 211, 153;
+  --rgb-red-600: 220, 38, 38;
+  --rgb-rose-600: 225, 29, 72;
+  --rgb-white: 255, 255, 255;
+  --rgb-black: 0, 0, 0;
+
   /* Verdana throughout the site (client request) — a system font, so no
      @font-face is needed; Geneva/sans-serif cover platforms without it. */
   --font-sans: Verdana, Geneva, sans-serif;
@@ -116,9 +198,17 @@
   --radius-lg: 20px;
   --radius-full: 999px;
 
-  --shadow-sm: 0 1px 2px rgba(11, 16, 32, 0.06);
-  --shadow: 0 18px 46px rgba(22, 35, 74, 0.1);
-  --shadow-lg: 0 24px 60px rgba(22, 35, 74, 0.16);
+  --shadow-sm: 0 1px 2px rgba(var(--rgb-ink-900), 0.06);
+  --shadow: 0 18px 46px rgba(var(--rgb-navy-deep), 0.1);
+  --shadow-lg: 0 24px 60px rgba(var(--rgb-navy-deep), 0.16);
+  /* Cards and controls on the public site */
+  --shadow-control: 0 1px 3px rgba(var(--rgb-navy-shadow), 0.05);
+  --shadow-card: 0 1px 3px rgba(var(--rgb-navy-shadow), 0.05),
+    0 4px 14px rgba(var(--rgb-navy-shadow), 0.06);
+  --shadow-card-hover: 0 2px 8px rgba(var(--rgb-navy-shadow), 0.08),
+    0 8px 24px rgba(var(--rgb-navy-shadow), 0.1);
+  --focus-ring-navy: 0 0 0 3px rgba(var(--rgb-navy-shadow), 0.45);
+  --line-navy-subtle: rgba(var(--rgb-navy-shadow), 0.07);
 
   --container: 1200px;
   --container-narrow: 760px;

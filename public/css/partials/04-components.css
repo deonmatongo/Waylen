@@ -33,33 +33,33 @@
   background-color: var(--accent-hover);
   border-color: var(--accent-hover);
   color: var(--white);
-  box-shadow: 0 4px 18px rgba(40, 71, 216, 0.28);
+  box-shadow: 0 4px 18px rgba(var(--rgb-blue-600), 0.28);
   transform: translateY(-1px);
 }
 
 .button--secondary {
   background-color: var(--white);
-  border-color: var(--corp-navy);
-  color: var(--corp-navy);
+  border-color: var(--brand-navy);
+  color: var(--brand-navy);
 }
 
 .button--secondary:hover {
-  background-color: var(--corp-navy);
-  border-color: var(--corp-navy);
+  background-color: var(--brand-navy);
+  border-color: var(--brand-navy);
   color: var(--white);
-  box-shadow: 0 4px 18px rgba(13, 31, 76, 0.2);
+  box-shadow: 0 4px 18px rgba(var(--rgb-navy-shadow), 0.2);
   transform: translateY(-1px);
 }
 
 .button--ghost {
   background-color: transparent;
-  border-color: var(--corp-line);
+  border-color: var(--brand-line);
   color: var(--text-strong);
 }
 
 .button--ghost:hover {
-  border-color: var(--corp-navy);
-  color: var(--corp-navy);
+  border-color: var(--brand-navy);
+  color: var(--brand-navy);
 }
 
 .button--large {
@@ -82,24 +82,24 @@
   background: none;
   border: 0;
   padding: 0;
-  color: var(--corp-navy);
+  color: var(--brand-navy);
   font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
   text-decoration: none;
-  border-bottom: 1px solid rgba(13, 31, 76, 0.3);
+  border-bottom: 1px solid rgba(var(--rgb-navy-shadow), 0.3);
   padding-bottom: 1px;
 }
 
 .link-button:hover {
-  color: var(--corp-gold);
-  border-bottom-color: var(--corp-gold);
+  color: var(--brand-blue);
+  border-bottom-color: var(--brand-blue);
   text-decoration: none;
 }
 
 .link-button--danger {
   color: var(--negative-600);
-  border-bottom-color: rgba(220, 38, 38, 0.3);
+  border-bottom-color: rgba(var(--rgb-red-600), 0.3);
 }
 
 .inline-form {
@@ -425,8 +425,8 @@
   width: 36px;
   height: 36px;
   flex-shrink: 0;
-  background-color: var(--corp-navy);
-  /* --corp-gold (#2847d8) on --corp-navy is ~2.2:1 — well under WCAG AA's
+  background-color: var(--brand-navy);
+  /* --brand-blue (#2847d8) on --brand-navy is ~2.2:1 — well under WCAG AA's
      4.5:1 for this small, bold initials text. White clears it easily. */
   color: var(--white);
   border-radius: 50%;
@@ -462,7 +462,7 @@
 }
 
 .cta-banner__body {
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(var(--rgb-white), 0.8);
   margin-bottom: var(--sp-5);
 }
 
@@ -557,18 +557,18 @@
 .stat__value {
   font-size: var(--text-3xl);
   font-weight: 800;
-  color: var(--corp-navy);
+  color: var(--brand-navy);
   letter-spacing: -0.03em;
   line-height: 1;
 }
 
 .stat--card {
   padding: var(--sp-5) var(--sp-5) var(--sp-5);
-  background: #fff;
-  border: 1px solid rgba(13,31,76,0.07);
+  background: var(--white);
+  border: 1px solid var(--line-navy-subtle);
   border-radius: 12px;
   border-top: none;
-  box-shadow: 0 1px 3px rgba(13,31,76,0.05), 0 4px 14px rgba(13,31,76,0.06);
+  box-shadow: var(--shadow-card);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -577,7 +577,7 @@
 }
 
 .stat--card:hover {
-  box-shadow: 0 2px 8px rgba(13,31,76,0.08), 0 8px 24px rgba(13,31,76,0.10);
+  box-shadow: var(--shadow-card-hover);
   transform: translateY(-2px);
 }
 
@@ -587,12 +587,12 @@
   top: 0; left: 0; right: 0;
   height: 3px;
   border-radius: 12px 12px 0 0;
-  background: var(--corp-navy);
+  background: var(--brand-navy);
 }
 
-.stat--card:nth-child(2)::before { background: var(--corp-gold); }
-.stat--card:nth-child(3)::before { background: linear-gradient(90deg, var(--corp-navy), var(--corp-gold)); }
-.stat--card:nth-child(4)::before { background: var(--corp-navy-mid); }
+.stat--card:nth-child(2)::before { background: var(--brand-blue); }
+.stat--card:nth-child(3)::before { background: linear-gradient(90deg, var(--brand-navy), var(--brand-blue)); }
+.stat--card:nth-child(4)::before { background: var(--brand-navy-mid); }
 
 /* ── Prose ──────────────────────────────────────────────────────────────── */
 
@@ -736,11 +736,11 @@
 
 .panel {
   padding: var(--sp-5) var(--sp-5);
-  background: #fff;
-  border: 1px solid rgba(13,31,76,0.07);
+  background: var(--white);
+  border: 1px solid var(--line-navy-subtle);
   border-radius: 12px;
   border-top: none;
-  box-shadow: 0 1px 3px rgba(13,31,76,0.05), 0 4px 14px rgba(13,31,76,0.06);
+  box-shadow: var(--shadow-card);
   margin-bottom: var(--sp-4);
   overflow: hidden;
 }
@@ -755,10 +755,10 @@
   font-weight: 700;
   letter-spacing: -0.01em;
   text-transform: none;
-  color: var(--corp-navy);
+  color: var(--brand-navy);
   margin-bottom: var(--sp-4);
   padding-bottom: var(--sp-3);
-  border-bottom: 1px solid rgba(13,31,76,0.07);
+  border-bottom: 1px solid var(--line-navy-subtle);
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -769,7 +769,7 @@
 .panel__package-name {
   font-size: var(--text-xl);
   font-weight: 700;
-  color: var(--corp-navy);
+  color: var(--brand-navy);
   margin-bottom: var(--sp-2);
 }
 
@@ -814,7 +814,7 @@
 .panel__footer {
   margin-top: var(--sp-4);
   padding-top: var(--sp-3);
-  border-top: 1px solid rgba(13,31,76,0.06);
+  border-top: 1px solid rgba(var(--rgb-navy-shadow), 0.06);
   font-size: var(--text-sm);
   display: flex;
   align-items: center;
@@ -825,8 +825,8 @@
 
 .notice {
   padding: var(--sp-4) var(--sp-5);
-  background-color: var(--corp-gold-bg);
-  border-left: 3px solid var(--corp-gold);
+  background-color: var(--brand-blue-tint);
+  border-left: 3px solid var(--brand-blue);
   border-radius: 2px;
   margin-bottom: var(--sp-4);
 }
@@ -835,13 +835,13 @@
    for finished work. */
 .notice--scaffold {
   background-color: var(--grey-100);
-  border-left-color: var(--corp-line);
+  border-left-color: var(--brand-line);
 }
 
 .notice__title {
   font-size: var(--text-sm);
   font-weight: 700;
-  color: var(--corp-navy);
+  color: var(--brand-navy);
   margin-bottom: var(--sp-1);
   display: flex;
   align-items: center;

@@ -92,11 +92,11 @@
 }
 
 .mini-path__step--complete {
-  color: var(--corp-navy);
+  color: var(--brand-navy);
 }
 
 .mini-path__step--current {
-  color: var(--corp-gold);
+  color: var(--brand-blue);
   font-weight: 700;
 }
 
@@ -175,8 +175,8 @@
 }
 
 .badge--neutral {
-  background-color: #eef0f5;
-  color: var(--corp-navy);
+  background-color: var(--surface-badge-neutral);
+  color: var(--brand-navy);
 }
 
 .badge--info {
@@ -263,8 +263,8 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--corp-navy);
-  background-color: #f4f4f2;
+  color: var(--brand-navy);
+  background-color: var(--surface-table-head);
   border-bottom: 2px solid var(--border);
   white-space: nowrap;
 }
@@ -376,7 +376,7 @@
 }
 
 .tracker__step--complete:not(:last-child)::before {
-  background-color: var(--corp-gold);
+  background-color: var(--brand-blue);
 }
 
 .tracker__marker {
@@ -395,18 +395,18 @@
 }
 
 .tracker__step--complete .tracker__marker {
-  background-color: var(--corp-navy);
-  /* --corp-gold on --corp-navy is ~2.2:1 — fails AA for this small bold
-     step-number text. --corp-gold-lt clears 4.5:1. */
-  color: var(--corp-gold-lt);
+  background-color: var(--brand-navy);
+  /* --brand-blue on --brand-navy is ~2.2:1 — fails AA for this small bold
+     step-number text. --brand-blue-light clears 4.5:1. */
+  color: var(--brand-blue-light);
 }
 
 .tracker__step--current .tracker__marker {
-  background-color: var(--corp-gold);
-  /* Same pair reversed (corp-navy text on corp-gold fill) is the same ~2.2:1
+  background-color: var(--brand-blue);
+  /* Same pair reversed (--brand-navy text on --brand-blue fill) is the same ~2.2:1
      failure — white clears it easily and matches the primary-button pattern. */
   color: var(--white);
-  box-shadow: 0 0 0 4px var(--corp-gold-bg);
+  box-shadow: 0 0 0 4px var(--brand-blue-tint);
 }
 
 .tracker__label {
@@ -479,7 +479,7 @@
 .bar-chart__fill {
   display: block;
   height: 100%;
-  background-color: var(--corp-navy);
+  background-color: var(--brand-navy);
 }
 
 .bar-chart__value {

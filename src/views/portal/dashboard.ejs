@@ -7,10 +7,10 @@
     <p class="dash-welcome__greeting">Welcome back, <%= student.user.fullName.split(' ')[0] %></p>
     <p class="dash-welcome__status">
       <span class="dash-welcome__badge">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="dash-welcome__badge-icon" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         <%= stageLabel %>
       </span>
-      <span>Ref: <code style="background:rgba(255,255,255,0.1);padding:1px 6px;border-radius:4px;font-size:0.8em"><%= student.reference %></code></span>
+      <span>Ref: <code class="dash-welcome__ref"><%= student.reference %></code></span>
     </p>
   </div>
 </section>

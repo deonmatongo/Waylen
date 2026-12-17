@@ -39,7 +39,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--corp-navy);
+  color: var(--brand-navy);
 }
 
 /* ── Base control ───────────────────────────────────────────────────────── */
@@ -48,19 +48,19 @@
 .field__textarea {
   width: 100%;
   padding: 10px var(--sp-4);
-  background: #fff;
+  background: var(--white);
   border: 1.5px solid var(--border-control);
   border-radius: 8px;
   font-size: var(--text-sm);
-  color: var(--corp-navy);
+  color: var(--brand-navy);
   min-height: 44px;
   transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
-  box-shadow: 0 1px 3px rgba(13,31,76,0.05);
+  box-shadow: var(--shadow-control);
 }
 
 .field__input::placeholder,
 .field__textarea::placeholder {
-  color: rgba(13,31,76,0.35);
+  color: rgba(var(--rgb-navy-shadow), 0.35);
   font-weight: 400;
 }
 
@@ -71,27 +71,27 @@
 
 .field__input:focus,
 .field__textarea:focus {
-  border-color: var(--corp-navy);
+  border-color: var(--brand-navy);
   /* 0.1 alpha measured at ~1.4:1 against white — barely perceptible as a
      focus change, confirmed by screenshot during this audit. 0.45 reads
      clearly while keeping the same navy-tinted ring. */
-  box-shadow: 0 0 0 3px rgba(13,31,76,0.45);
+  box-shadow: var(--focus-ring-navy);
   outline: none;
-  background: #fff;
+  background: var(--white);
 }
 
 .field__input[aria-invalid='true'],
 .field__select[aria-invalid='true'],
 .field__textarea[aria-invalid='true'] {
   border-color: var(--negative-600);
-  box-shadow: 0 0 0 3px rgba(225,29,72,0.08);
+  box-shadow: 0 0 0 3px rgba(var(--rgb-rose-600), 0.08);
 }
 
 .field__input:disabled,
 .field__select:disabled {
-  background: #f5f6f8;
+  background: var(--surface-control-disabled);
   color: var(--text-muted);
-  border-color: rgba(13,31,76,0.08);
+  border-color: rgba(var(--rgb-navy-shadow), 0.08);
   cursor: not-allowed;
 }
 
@@ -111,7 +111,7 @@
   width: 100%;
   padding: 10px var(--sp-4);
   padding-right: 2.75rem;          /* room for the chevron */
-  background-color: #fff;
+  background-color: var(--white);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d1f4c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.8rem center;
@@ -122,26 +122,26 @@
   border: 1.5px solid var(--border-control);
   border-radius: 8px;
   font-size: var(--text-sm);
-  color: var(--corp-navy);
+  color: var(--brand-navy);
   font-weight: 500;
   min-height: 44px;
   cursor: pointer;
   transition: border-color 150ms ease, box-shadow 150ms ease;
-  box-shadow: 0 1px 3px rgba(13,31,76,0.05);
+  box-shadow: var(--shadow-control);
 }
 
 .field__select:hover {
   border-color: var(--border-control-hover);
-  background-color: #fafbfd;
+  background-color: var(--surface-control-hover);
 }
 
 .field__select:focus {
-  border-color: var(--corp-navy);
+  border-color: var(--brand-navy);
   /* See .field__input:focus above — 0.1 alpha was barely visible. */
-  box-shadow: 0 0 0 3px rgba(13,31,76,0.45);
+  box-shadow: var(--focus-ring-navy);
   outline: none;
-  background-color: #fff;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c5a028' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-color: var(--white);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232847d8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 }
 
 /* Inline compact variant (filter bars) */
@@ -165,15 +165,15 @@
   border-radius: 8px;
   font-size: var(--text-sm);
   color: var(--text-muted);
-  background: #f8faff;
+  background: var(--surface-tint);
   cursor: pointer;
   transition: border-color 150ms ease, background 150ms ease;
 }
 
 .field__file:hover {
-  border-color: var(--corp-navy);
-  background: #eef2fb;
-  color: var(--corp-navy);
+  border-color: var(--brand-navy);
+  background: var(--surface-tint-hover);
+  color: var(--brand-navy);
 }
 
 /* ── Hint & error ───────────────────────────────────────────────────────── */
@@ -225,13 +225,13 @@
   min-width: 18px;
   border: 1.5px solid var(--border-control);
   border-radius: 4px;
-  background: #fff;
+  background: var(--white);
   cursor: pointer;
   transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
   position: relative;
   margin-top: 1px;
   flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(13,31,76,0.06);
+  box-shadow: 0 1px 2px rgba(var(--rgb-navy-shadow), 0.06);
 }
 
 .radio input[type='radio'] {
@@ -241,14 +241,14 @@
 /* Hover */
 .checkbox input[type='checkbox']:hover,
 .radio input[type='radio']:hover {
-  border-color: var(--corp-navy);
+  border-color: var(--brand-navy);
 }
 
 /* Checked state — navy fill with SVG tick */
 .checkbox input[type='checkbox']:checked {
-  background: var(--corp-navy);
-  border-color: var(--corp-navy);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23c5a028' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='2 6 5 9 10 3'/%3E%3C/svg%3E");
+  background: var(--brand-navy);
+  border-color: var(--brand-navy);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='2 6 5 9 10 3'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: center;
   background-size: 11px 11px;
@@ -256,9 +256,9 @@
 
 /* Checked state — radio dot */
 .radio input[type='radio']:checked {
-  background: var(--corp-navy);
-  border-color: var(--corp-navy);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='2.5' fill='%23c5a028'/%3E%3C/svg%3E");
+  background: var(--brand-navy);
+  border-color: var(--brand-navy);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='2.5' fill='%23ffffff'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: center;
   background-size: 10px 10px;
@@ -268,7 +268,7 @@
 .checkbox input[type='checkbox']:focus-visible,
 .radio input[type='radio']:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(13,31,76,0.45);
+  box-shadow: var(--focus-ring-navy);
 }
 
 .checkbox-grid {
