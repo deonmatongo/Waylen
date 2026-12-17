@@ -682,6 +682,7 @@ enum AppointmentType {
   CAREER_GUIDANCE
   APPLICATION_REVIEW
   VISA_CONSULTATION
+  DOCUMENT_REVIEW
 }
 
 enum AppointmentStatus {

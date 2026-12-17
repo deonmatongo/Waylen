@@ -7,13 +7,14 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
-import type { Express } from 'express';
+import type { Server } from 'node:http';
+import { listenOnLoopback } from '../support/loopback.js';
 
-let app: Express;
+let app: Server;
 
 beforeAll(async () => {
   const { createApp } = await import('../../src/app.js');
-  app = createApp();
+  app = await listenOnLoopback(createApp());
 });
 
 describe('webhook mounting', () => {

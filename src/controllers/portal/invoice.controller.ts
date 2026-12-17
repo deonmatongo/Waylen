@@ -164,13 +164,17 @@ export async function startPayment(req: Request, res: Response): Promise<void> {
 export async function uploadProof(req: Request, res: Response): Promise<void> {
   const student = await findStudentByUserId(req.currentUser!.id);
   if (!student) throw new NotFoundError('We could not find your student profile.');
-  if (!req.file) throw new ValidationError('Please attach a copy of your receipt or transfer confirmation.');
 
+  // Validate the fields and the file together so every problem shows at once.
   const parsed = submitProofOfPaymentSchema.safeParse(req.body);
-  if (!parsed.success) {
+  const missingFile = 'Please attach a copy of your receipt or transfer confirmation.';
+  if (!parsed.success || !req.file) {
     throw new ValidationError(
-      'Please tell us how much you paid and by which method.',
-      parsed.error.flatten().fieldErrors,
+      parsed.success ? missingFile : 'Please tell us how much you paid and by which method.',
+      {
+        ...(parsed.success ? {} : parsed.error.flatten().fieldErrors),
+        ...(req.file ? {} : { document: [missingFile] }),
+      },
     );
   }
 

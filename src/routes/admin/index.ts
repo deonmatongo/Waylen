@@ -136,6 +136,7 @@ adminRouter.post('/invoices/:id/send', asyncHandler(invoiceController.send));
 adminRouter.post('/invoices/:id/record-payment', adminOnly, asyncHandler(invoiceController.recordPayment));
 adminRouter.post('/invoices/:id/remind', asyncHandler(invoiceController.sendReminder));
 adminRouter.post('/invoices/:id/void', adminOnly, asyncHandler(invoiceController.voidInvoice));
+adminRouter.post('/invoices/:id/recalculate', adminOnly, asyncHandler(invoiceController.recalculateBalance));
 
 // ── Webinar management (PRD §5.4) ──────────────────────────────────────────
 // Counsellors may view registrations and attendance; creating/editing is admin.

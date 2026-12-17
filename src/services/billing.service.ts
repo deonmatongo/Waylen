@@ -20,6 +20,13 @@ import { computeGatewayLedgerUpdate, type GatewayOutcome } from './payments/ledg
 import { refundGatewayPayment } from './payments/gateway.service.js';
 import { ACTIVE_CHECKOUT_WINDOW_MS, RefundOutcomeUnknownError } from './payments/types.js';
 
+/** An overdue-reminder claim: the stamp we wrote and the value it replaced. */
+export interface ReminderClaim {
+  invoiceId: string;
+  previous: Date | null;
+  stamp: Date;
+}
+
 export interface LineItemInput {
   description: string;
   quantity: number;
@@ -422,9 +429,23 @@ export const billingService = {
       }),
       prisma.invoice.findMany({
         where: { studentProfileId, status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] } },
-        select: { totalMinor: true, paidMinor: true, currency: true, status: true },
+        select: {
+          id: true,
+          number: true,
+          totalMinor: true,
+          paidMinor: true,
+          currency: true,
+          status: true,
+          dueAt: true,
+        },
       }),
     ]);
+
+    // Earliest due date across ALL open invoices, not just this page.
+    const nextDue =
+      open
+        .filter((invoice) => invoice.dueAt && invoice.totalMinor > invoice.paidMinor)
+        .sort((a, b) => (a.dueAt?.getTime() ?? 0) - (b.dueAt?.getTime() ?? 0))[0] ?? null;
 
     const byCurrency = new Map<string, number>();
     for (const invoice of open) {
@@ -442,6 +463,7 @@ export const billingService = {
       totalPages,
       outstanding: [...byCurrency].map(([currency, amountMinor]) => ({ currency, amountMinor })),
       overdueCount: open.filter((invoice) => invoice.status === 'OVERDUE').length,
+      nextDue,
     };
   },
 
@@ -1696,7 +1718,11 @@ export const billingService = {
 
   /** Recomputes a single invoice's balance from its payments (admin "reconcile"). */
   async reconcileInvoiceBalance(invoiceId: string) {
-    return prisma.$transaction((tx) => recomputeInvoiceBalance(tx, invoiceId));
+    const result = await prisma.$transaction((tx) => recomputeInvoiceBalance(tx, invoiceId));
+    // Same as the batch sweep: cover linked to an invoice that is no longer
+    // fully paid must not stay active.
+    if (result.changed && result.status !== 'PAID') await syncInsuranceForInvoice(invoiceId, 'CANCELLED');
+    return result;
   },
 
   /** Marks a draft invoice SENT and notifies the student it is ready. */
@@ -1745,16 +1771,21 @@ export const billingService = {
    * a reminder already went out inside that window, so overlapping or
    * repeated job runs never re-email the same invoice. Returns whether a
    * reminder was sent.
+   *
+   * `onClaim` receives the stamp written and the value it replaced, so a
+   * caller that abandons the send (job item timeout) can undo exactly this
+   * claim with `releaseReminderClaim`.
    */
   async recordReminderSent(
     invoiceId: string,
-    options: { minIntervalDays?: number } = {},
+    options: { minIntervalDays?: number; onClaim?: (claim: ReminderClaim) => void } = {},
   ): Promise<boolean> {
     const invoice = await prisma.invoice.findUnique({
       where: { id: invoiceId },
       select: {
         number: true,
         studentProfileId: true,
+        reminderSentAt: true,
         studentProfile: { select: { userId: true } },
       },
     });
@@ -1762,15 +1793,20 @@ export const billingService = {
 
     if (options.minIntervalDays !== undefined) {
       const cutoff = new Date(Date.now() - options.minIntervalDays * 86_400_000);
+      const previous = invoice.reminderSentAt ?? null;
+      const stamp = new Date();
       const claimed = await prisma.invoice.updateMany({
         where: {
           id: invoiceId,
           status: { in: ['OVERDUE', 'PARTIALLY_PAID'] },
           OR: [{ reminderSentAt: null }, { reminderSentAt: { lt: cutoff } }],
+          // Still the value read above, so `previous` is exactly what we replace.
+          AND: [{ reminderSentAt: previous }],
         },
-        data: { reminderSentAt: new Date() },
+        data: { reminderSentAt: stamp },
       });
       if (claimed.count !== 1) return false;
+      options.onClaim?.({ invoiceId, previous, stamp });
     } else {
       await prisma.invoice.update({
         where: { id: invoiceId },
@@ -1789,13 +1825,43 @@ export const billingService = {
     return true;
   },
 
-  /** Overdue invoices not reminded within `minIntervalDays` (oldest reminder first). */
-  async listReminderCandidates(minIntervalDays = 3, limit = 200): Promise<string[]> {
+  /**
+   * Undoes a reminder claim from `recordReminderSent` — restores the previous
+   * `reminderSentAt`, but only if the row still carries our stamp, so a newer
+   * claim (another run, a manual reminder) is never clobbered. Returns whether
+   * it was released.
+   */
+  async releaseReminderClaim(claim: ReminderClaim): Promise<boolean> {
+    const released = await prisma.invoice.updateMany({
+      where: { id: claim.invoiceId, reminderSentAt: claim.stamp },
+      data: { reminderSentAt: claim.previous },
+    });
+    return released.count === 1;
+  },
+
+  /**
+   * Re-stamps a reminder whose claim was released for taking too long but
+   * whose send then completed, so the next run does not send it again.
+   */
+  async restampReminder(invoiceId: string): Promise<void> {
+    await prisma.invoice.updateMany({ where: { id: invoiceId }, data: { reminderSentAt: new Date() } });
+  },
+
+  /**
+   * Overdue invoices not reminded within `minIntervalDays` (oldest reminder
+   * first), skipping `excludeIds` (already attempted this run).
+   */
+  async listReminderCandidates(
+    minIntervalDays = 3,
+    limit = 200,
+    excludeIds: readonly string[] = [],
+  ): Promise<string[]> {
     const cutoff = new Date(Date.now() - minIntervalDays * 86_400_000);
     const rows = await prisma.invoice.findMany({
       where: {
         status: 'OVERDUE',
         OR: [{ reminderSentAt: null }, { reminderSentAt: { lt: cutoff } }],
+        ...(excludeIds.length ? { id: { notIn: [...excludeIds] } } : {}),
       },
       select: { id: true },
       orderBy: { reminderSentAt: { sort: 'asc', nulls: 'first' } },

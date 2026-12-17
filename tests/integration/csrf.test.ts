@@ -9,11 +9,12 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import type { Express } from 'express';
+import type { Server } from 'node:http';
+import { listenOnLoopback } from '../support/loopback.js';
 import type { PrismaClient } from '@prisma/client';
 import { TEST_PASSWORD, extractCsrfToken, freshCsrf, loginAs, mergeCookies } from './helpers.js';
 
-let app: Express;
+let app: Server;
 let prisma: PrismaClient;
 
 const RUN_ID = `csrf-${Date.now()}`;
@@ -53,7 +54,7 @@ function postThread(cookies: string, extra: Record<string, string> = {}) {
 beforeAll(async () => {
   const appModule = await import('../../src/app.js');
   const dbModule = await import('../../src/config/database.js');
-  app = appModule.createApp();
+  app = await listenOnLoopback(appModule.createApp());
   prisma = dbModule.prisma;
 
   const student = await createStudent(STUDENT_EMAIL);

@@ -20,7 +20,8 @@ export async function index(req: Request, res: Response): Promise<void> {
       countrySlug: country as string | undefined,
       studyLevel: level as string | undefined,
       scholarshipOnly: scholarships === 'on',
-      search: typeof q === 'string' ? q : undefined,
+      // Capped: a public, unauthenticated ILIKE pattern.
+      search: typeof q === 'string' && q.trim() ? q.trim().slice(0, 100) : undefined,
       page: Number(page) || 1,
     }),
     countOpportunitiesByCategory(),

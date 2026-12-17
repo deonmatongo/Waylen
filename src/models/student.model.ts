@@ -134,9 +134,9 @@ export async function listStudents(
         ? [
             {
               OR: [
-                { reference: { contains: filters.search } },
-                { user: { fullName: { contains: filters.search } } },
-                { user: { email: { contains: filters.search } } },
+                { reference: { contains: filters.search, mode: 'insensitive' as const } },
+                { user: { fullName: { contains: filters.search, mode: 'insensitive' as const } } },
+                { user: { email: { contains: filters.search, mode: 'insensitive' as const } } },
               ],
             },
           ]

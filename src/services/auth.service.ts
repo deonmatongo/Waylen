@@ -97,12 +97,12 @@ export const authService = {
 
     const existing = await prisma.user.findUnique({
       where: { email },
-      select: { id: true, fullName: true },
+      select: { id: true, fullName: true, role: true },
     });
     if (existing) {
       // Same argon2 cost as the create path, so timing doesn't give it away.
       await hashPassword(input.password);
-      await this.sendExistingAccountNotice(email, existing.fullName);
+      await this.sendExistingAccountNotice(email, existing.fullName, existing.role);
       logger.info({ userId: existing.id }, 'Registration attempted for an existing account');
       return { created: false };
     }
@@ -159,7 +159,7 @@ export const authService = {
   },
 
   /** Tells the owner of an existing account that someone tried to sign up with their address. */
-  async sendExistingAccountNotice(email: string, fullName: string): Promise<void> {
+  async sendExistingAccountNotice(email: string, fullName: string, role?: UserRole): Promise<void> {
     try {
       await mailService.send({
         to: email,
@@ -173,6 +173,8 @@ export const authService = {
             'If that was you, you can sign in or reset your password below. If not, you can ignore this email — nothing has changed.',
           actionUrl: '/forgot-password',
           actionLabel: 'Reset my password',
+          // The "Account settings" link is the student portal's; staff have none.
+          showPreferences: role === 'STUDENT',
         },
       });
     } catch (err) {
@@ -195,6 +197,8 @@ export const authService = {
           fullName,
           verifyUrl: `${env.APP_URL}/verify-email/${token}`,
           expiresInHours: VERIFICATION_TTL_HOURS,
+          // Unverified: the portal (and its settings page) is not open yet.
+          showPreferences: false,
         },
       });
     } catch (err) {
@@ -268,7 +272,7 @@ export const authService = {
       // Reaching the threshold exactly happens once per lockout window
       // (further attempts are refused above), so this mails once.
       if (updated?.failedLoginCount === MAX_FAILED_LOGINS) {
-        await this.sendLockoutNotice(user.email, user.fullName);
+        await this.sendLockoutNotice(user.email, user.fullName, user.role);
       }
       throw new UnauthorizedError(INVALID_CREDENTIALS);
     }
@@ -283,7 +287,7 @@ export const authService = {
   },
 
   /** Tells the owner their account was temporarily locked after repeated failures. */
-  async sendLockoutNotice(email: string, fullName: string): Promise<void> {
+  async sendLockoutNotice(email: string, fullName: string, role?: UserRole): Promise<void> {
     try {
       await mailService.send({
         to: email,
@@ -297,6 +301,7 @@ export const authService = {
             "If that was you, wait and try again, or reset your password. If it wasn't, we recommend resetting your password now.",
           actionUrl: '/forgot-password',
           actionLabel: 'Reset my password',
+          showPreferences: role === 'STUDENT',
         },
       });
     } catch (err) {
@@ -365,7 +370,7 @@ export const authService = {
   async requestPasswordReset(email: string): Promise<void> {
     const user = await prisma.user.findUnique({
       where: { email: email.trim().toLowerCase() },
-      select: { id: true, email: true, fullName: true },
+      select: { id: true, email: true, fullName: true, role: true },
     });
 
     if (!user) {
@@ -395,6 +400,7 @@ export const authService = {
           fullName: user.fullName,
           resetUrl: `${env.APP_URL}/reset-password/${token}`,
           expiresInMinutes: RESET_TTL_MINUTES,
+          showPreferences: user.role === 'STUDENT',
         },
       });
     } catch (err) {
@@ -488,6 +494,8 @@ export const authService = {
           fullName,
           inviteUrl: `${env.APP_URL}/reset-password/${token}`,
           expiresInDays: Math.round(INVITE_TTL_HOURS / 24),
+          // Staff have no portal settings page.
+          showPreferences: false,
         },
       });
     } catch (err) {

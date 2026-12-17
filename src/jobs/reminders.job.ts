@@ -124,7 +124,7 @@ export async function sendAppointmentReminders(
             to: appointment.guestEmail,
             subject: `Reminder: your Waylen consultation on ${formatter.longDate(appointment.startsAt)}`,
             template: 'appointment-reminder',
-            data: { fullName: appointment.guestName, ...data },
+            data: { fullName: appointment.guestName, ...data, showPreferences: false },
           });
         }
       } catch (err) {
@@ -190,6 +190,7 @@ export async function sendWebinarReminders(options: ReminderRunOptions = {}): Pr
             startsAt: registration.webinar.startsAt,
             joinUrl: registration.webinar.joinUrl,
             location: registration.webinar.location,
+            showPreferences: false,
           },
         });
       } catch (err) {

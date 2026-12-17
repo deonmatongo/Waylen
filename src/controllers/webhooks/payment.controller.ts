@@ -252,18 +252,26 @@ export async function paystack(req: Request, res: Response): Promise<void> {
 export async function flutterwave(req: Request, res: Response): Promise<void> {
   const signature = req.get('verif-hash');
 
-  if (!env.FLUTTERWAVE_SECRET_KEY || !signature) {
+  // Compared against the dashboard "Secret hash" only — never the API secret
+  // key, which would then be sent in every webhook. Unset means no webhook
+  // can be verified (production refuses to boot that way, see env.ts).
+  if (!env.FLUTTERWAVE_WEBHOOK_HASH || !signature) {
+    if (!env.FLUTTERWAVE_WEBHOOK_HASH) logger.error('Flutterwave webhook received but FLUTTERWAVE_WEBHOOK_HASH is not set');
     res.status(400).json({ error: 'Signature verification failed' });
     return;
   }
 
-  if (!safeCompare(signature, env.FLUTTERWAVE_SECRET_KEY)) {
+  if (!safeCompare(signature, env.FLUTTERWAVE_WEBHOOK_HASH)) {
     logger.warn('Flutterwave webhook hash mismatch');
     res.status(400).json({ error: 'Signature verification failed' });
     return;
   }
 
-  let event: { event: string; data?: { id?: number | string; tx_ref?: string; status?: string } };
+  let event: {
+    event: string;
+    data?: { id?: number | string; tx_ref?: string; status?: string; meta?: unknown };
+    meta_data?: unknown;
+  };
   try {
     event = JSON.parse((req.body as Buffer).toString('utf8')) as typeof event;
   } catch {
@@ -293,6 +301,10 @@ export async function flutterwave(req: Request, res: Response): Promise<void> {
       providerReference: txRef,
       outcome: 'SUCCEEDED',
       gatewayReported: { amountMinor: verified.amountMinor, currency: verified.currency },
+      // The checkout `meta`, preferably as Flutterwave's verify API returned
+      // it; the webhook body carries it as top-level `meta_data`.
+      invoiceIdHint:
+        verified.invoiceId ?? metadataInvoiceId(event.meta_data) ?? metadataInvoiceId(event.data?.meta),
     });
   } else if (event.data?.status === 'failed' && txRef) {
     await billingService.applyGatewayPaymentOutcome({

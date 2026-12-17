@@ -124,7 +124,7 @@ export const notificationService = {
       },
       orderBy: { createdAt: 'asc' },
       take: limit * 3,
-      include: { user: { select: { email: true, fullName: true } } },
+      include: { user: { select: { email: true, fullName: true, role: true } } },
     });
 
     // Bounded like the other cron sweeps (jobs/batch.ts): 5 sends at a time,
@@ -165,7 +165,15 @@ export const notificationService = {
             to: row.user.email,
             subject: row.title,
             template: row.emailTemplate ?? 'generic',
-            data: { fullName: row.user.fullName, title: row.title, body: row.body, actionUrl: row.actionUrl, ...extra },
+            data: {
+              fullName: row.user.fullName,
+              title: row.title,
+              body: row.body,
+              actionUrl: row.actionUrl,
+              ...extra,
+              // Only students have the portal settings page the link points to.
+              showPreferences: row.user.role === 'STUDENT',
+            },
           });
         } catch (err) {
           logger.error({ err, notificationId: row.id, attempt }, 'Notification email retry failed');
@@ -204,7 +212,7 @@ export const notificationService = {
 
     const user = await prisma.user.findUnique({
       where: { id: options.userId },
-      select: { email: true, fullName: true },
+      select: { email: true, fullName: true, role: true },
     });
 
     if (!user) {
@@ -244,6 +252,8 @@ export const notificationService = {
               body: options.body,
               actionUrl: options.actionUrl,
               ...options.emailData,
+              // Only students have the portal settings page the link points to.
+              showPreferences: user.role === 'STUDENT',
             },
           });
           await prisma.notification.update({

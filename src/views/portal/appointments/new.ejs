@@ -27,11 +27,11 @@
     <fieldset class="field field--fieldset">
       <legend class="field__label">How would you like to meet?</legend>
       <label class="radio">
-        <input type="radio" name="format" value="ONLINE" checked>
+        <input type="radio" name="format" value="ONLINE" <%= fieldValues.format !== 'IN_PERSON' ? 'checked' : '' %>>
         <span>Online — a Microsoft Teams link will be sent to you</span>
       </label>
       <label class="radio">
-        <input type="radio" name="format" value="IN_PERSON">
+        <input type="radio" name="format" value="IN_PERSON" <%= fieldValues.format === 'IN_PERSON' ? 'checked' : '' %>>
         <span>In person at a Waylen office</span>
       </label>
     </fieldset>

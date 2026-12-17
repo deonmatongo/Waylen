@@ -1,0 +1,5 @@
+<%# Card dispute state for one payment. Expects `dispute` from utils/dispute.ts (or null). %>
+<% if (dispute) { %>
+  <br><span class="badge badge--<%= dispute.tone %>"><%= dispute.label %></span>
+  <% if (dispute.reference) { %><br><small>Dispute <code><%= dispute.reference %></code></small><% } %>
+<% } %>

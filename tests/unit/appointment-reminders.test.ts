@@ -73,6 +73,14 @@ describe('sendAppointmentReminders', () => {
     expect(mocks.send).toHaveBeenCalledTimes(1);
   });
 
+  it('sends guest reminders without the "Account settings" link', async () => {
+    mocks.findMany.mockResolvedValue([appt('a1')]);
+    await sendAppointmentReminders();
+    expect(mocks.send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'g@x.test', data: expect.objectContaining({ showPreferences: false }) }),
+    );
+  });
+
   it('releases the claim when sending fails so the next run retries', async () => {
     mocks.findMany.mockResolvedValue([appt('a1'), appt('a2')]);
     mocks.send.mockRejectedValueOnce(new Error('smtp')).mockResolvedValueOnce(undefined);

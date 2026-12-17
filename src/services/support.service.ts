@@ -157,8 +157,8 @@ export const supportService = {
       ...(filters.search
         ? {
             OR: [
-              { subject: { contains: filters.search } },
-              { reference: { contains: filters.search } },
+              { subject: { contains: filters.search, mode: 'insensitive' as const } },
+              { reference: { contains: filters.search, mode: 'insensitive' as const } },
             ],
           }
         : {}),

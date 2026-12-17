@@ -28,6 +28,8 @@ import onHeaders from 'on-headers';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import type { UserRole } from '@prisma/client';
 import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
+import type { FormState } from '../utils/formState.js';
 
 export interface SessionData {
   userId?: string;
@@ -53,6 +55,8 @@ export interface SessionData {
   /** Where to send the user after a successful login. */
   returnTo?: string;
   flash?: { type: 'success' | 'error' | 'info' | 'warning'; message: string }[];
+  /** A rejected form's field errors + safe values, shown once (utils/formState.ts). */
+  formState?: FormState;
 }
 
 const COOKIE_NAME = 'waylen.sid';
@@ -88,6 +92,66 @@ function decode(cookieValue: string): SessionData | null {
   }
 }
 
+/**
+ * Browsers silently drop a Set-Cookie over ~4096 bytes (name, value and
+ * attributes together), which would sign the user out and lose whatever the
+ * cookie carried. Stay well under it.
+ */
+export const MAX_SESSION_COOKIE_BYTES = 3800;
+
+const GENERIC_FLASH = {
+  type: 'error' as const,
+  message: 'Some of the details provided are not valid. Please check the form and try again.',
+};
+
+/**
+ * Serialises the session cookie, shedding the disposable one-shot parts
+ * (form values, then field errors, then flash text) until it fits. Login
+ * state is never dropped. Returns the header and what, if anything, was shed.
+ */
+export function serializeSessionCookie(
+  session: SessionData,
+  attributes: Parameters<typeof serializeCookie>[2],
+): { header: string; shed: string[] } {
+  const data: SessionData = structuredClone(session);
+  const shed: string[] = [];
+  const build = () => serializeCookie(COOKIE_NAME, encode(data), attributes);
+  const fits = (header: string) => Buffer.byteLength(header, 'utf8') <= MAX_SESSION_COOKIE_BYTES;
+
+  let header = build();
+  const steps: Array<[string, () => boolean]> = [
+    ['formState.values', () => {
+      if (!data.formState || !Object.keys(data.formState.values).length) return false;
+      data.formState.values = {};
+      return true;
+    }],
+    ['formState', () => {
+      if (!data.formState) return false;
+      delete data.formState;
+      return true;
+    }],
+    ['flash (replaced by a generic error)', () => {
+      if (!data.flash?.length) return false;
+      const hadError = data.flash.some((f) => f.type === 'error');
+      data.flash = hadError ? [GENERIC_FLASH] : [];
+      return true;
+    }],
+    ['flash', () => {
+      if (!data.flash) return false;
+      delete data.flash;
+      return true;
+    }],
+  ];
+  for (const [label, step] of steps) {
+    if (fits(header)) break;
+    if (step()) {
+      shed.push(label);
+      header = build();
+    }
+  }
+  return { header, shed };
+}
+
 export function sessionMiddleware(): RequestHandler {
   const maxAge = env.SESSION_TTL_HOURS * 60 * 60 * 1000;
 
@@ -111,16 +175,20 @@ export function sessionMiddleware(): RequestHandler {
 
       if (JSON.stringify(req.session) === before) return;
 
-      res.appendHeader(
-        'Set-Cookie',
-        serializeCookie(COOKIE_NAME, encode(req.session), {
-          path: '/',
-          maxAge: maxAge / 1000,
-          httpOnly: true,
-          secure: env.isProduction,
-          sameSite: 'lax',
-        }),
-      );
+      const { header, shed } = serializeSessionCookie(req.session, {
+        path: '/',
+        maxAge: maxAge / 1000,
+        httpOnly: true,
+        secure: env.isProduction,
+        sameSite: 'lax',
+      });
+      if (shed.length) {
+        logger.warn(
+          { shed, bytes: Buffer.byteLength(header, 'utf8'), path: req.path },
+          'Session cookie over the size cap; dropped one-shot data so the browser keeps it',
+        );
+      }
+      res.appendHeader('Set-Cookie', header);
     });
 
     next();

@@ -1,3 +1,11 @@
+<%
+  // Field errors + submitted values after a rejected POST (utils/formState.ts).
+  var fieldErrors = typeof errors !== 'undefined' && errors ? errors : {};
+  var fieldValues = typeof values !== 'undefined' && values ? values : {};
+  function invalid(name) {
+    return fieldErrors[name] ? 'aria-invalid="true" aria-describedby="' + name + '-error"' : '';
+  }
+%>
 <%# Students may move an open appointment to any currently available slot. %>
 <section class="panel">
   <p class="panel__note">
@@ -12,7 +20,9 @@
           slots: slots,
           zoned: zoned,
           durationMinutes: durationMinutes,
-          legend: 'Choose a new date and time'
+          legend: 'Choose a new date and time',
+          selected: typeof fieldValues.startsAt === 'string' ? fieldValues.startsAt : '',
+          error: fieldErrors.startsAt && fieldErrors.startsAt[0]
         }) %>
 
     <button class="button button--primary" type="submit">Reschedule</button>

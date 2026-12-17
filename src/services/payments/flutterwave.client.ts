@@ -81,6 +81,8 @@ export interface VerifiedFlutterwaveTransaction {
   txRef: string;
   amountMinor: number;
   currency: string;
+  /** Echoed from the `meta` we sent at checkout, for the orphaned-payment alert. */
+  invoiceId?: string;
 }
 
 /**
@@ -98,7 +100,7 @@ export async function verifyFlutterwaveTransaction(
 
   let json: {
     status?: string;
-    data?: { status?: string; tx_ref?: string; amount?: number; currency?: string };
+    data?: { status?: string; tx_ref?: string; amount?: number; currency?: string; meta?: unknown };
   };
   try {
     const response = await fetch(
@@ -133,7 +135,17 @@ export async function verifyFlutterwaveTransaction(
     txRef: data.tx_ref,
     amountMinor: majorToMinor(data.amount, data.currency),
     currency: data.currency,
+    invoiceId: metaInvoiceId(data.meta),
   };
+}
+
+/** `meta.invoiceId` from a Flutterwave transaction, if present and a string. */
+export function metaInvoiceId(meta: unknown): string | undefined {
+  if (meta && typeof meta === 'object' && 'invoiceId' in meta) {
+    const id = (meta as { invoiceId?: unknown }).invoiceId;
+    if (typeof id === 'string' && id) return id;
+  }
+  return undefined;
 }
 
 /**

@@ -179,7 +179,8 @@ async function notifyAttendee(
         to: appointment.guestEmail,
         subject: message.title,
         template: message.template,
-        data: { fullName: appointment.guestName, ...message.data },
+        // Guests have no account, so no "Account settings" link.
+        data: { fullName: appointment.guestName, ...message.data, showPreferences: false },
       });
     } catch (err) {
       logger.error({ err, template: message.template }, 'Guest appointment email failed');

@@ -77,7 +77,9 @@ export async function reply(req: Request, res: Response): Promise<void> {
   if (!student) throw new NotFoundError('We could not find your student profile.');
 
   const parsed = messageSchema.safeParse(req.body);
-  if (!parsed.success) throw new ValidationError('Please write a message before sending.');
+  if (!parsed.success) {
+    throw new ValidationError('Please write a message before sending.', parsed.error.flatten().fieldErrors);
+  }
 
   const thread = await prisma.messageThread.findFirst({
     where: { id: req.params.threadId, studentProfileId: student.id, isClosed: false },

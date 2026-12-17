@@ -1,3 +1,11 @@
+<%
+  // Field errors + submitted values after a rejected POST (utils/formState.ts).
+  var fieldErrors = typeof errors !== 'undefined' && errors ? errors : {};
+  var fieldValues = typeof values !== 'undefined' && values ? values : {};
+  function invalid(name) {
+    return fieldErrors[name] ? 'aria-invalid="true" aria-describedby="' + name + '-error"' : '';
+  }
+%>
 <% if (typeof paymentNotice !== 'undefined' && paymentNotice) { %>
   <div class="flash-stack" role="status" aria-live="polite">
     <div class="flash flash--<%= paymentNotice.type %>"><p class="flash__message"><%= paymentNotice.message %></p></div>
@@ -84,30 +92,37 @@
 
       <div class="field">
         <label class="field__label" for="method">Method</label>
-        <select class="field__select" id="method" name="method" required>
-          <option value="BANK_TRANSFER">Bank transfer</option>
-          <option value="SWIFT">SWIFT</option>
-          <option value="REVOLUT">Revolut</option>
-          <option value="CASH">Cash</option>
+        <select class="field__select" id="method" name="method" required <%- invalid('method') %>>
+          <% [['BANK_TRANSFER', 'Bank transfer'], ['SWIFT', 'SWIFT'], ['REVOLUT', 'Revolut'], ['CASH', 'Cash']].forEach(function (m) { %>
+            <option value="<%= m[0] %>" <%= fieldValues.method === m[0] ? 'selected' : '' %>><%= m[1] %></option>
+          <% }) %>
         </select>
+        <% if (fieldErrors.method) { %><p class="field__error" id="method-error"><%= fieldErrors.method[0] %></p><% } %>
       </div>
 
       <div class="field">
         <label class="field__label" for="amountMinor">Amount paid (in cents)</label>
         <input class="field__input" type="number" id="amountMinor" name="amountMinor"
-               min="1" step="1" required value="<%= invoice.totalMinor - invoice.paidMinor %>">
+               min="1" step="1" required <%- invalid('amountMinor') %>
+               value="<%= fieldValues.amountMinor !== undefined ? fieldValues.amountMinor : invoice.totalMinor - invoice.paidMinor %>">
+        <% if (fieldErrors.amountMinor) { %><p class="field__error" id="amountMinor-error"><%= fieldErrors.amountMinor[0] %></p><% } %>
       </div>
 
       <div class="field">
         <label class="field__label" for="manualReference">Reference (optional)</label>
-        <input class="field__input" type="text" id="manualReference" name="manualReference">
+        <input class="field__input" type="text" id="manualReference" name="manualReference"
+               value="<%= fieldValues.manualReference || '' %>" <%- invalid('manualReference') %>>
+        <% if (fieldErrors.manualReference) { %><p class="field__error" id="manualReference-error"><%= fieldErrors.manualReference[0] %></p><% } %>
       </div>
 
       <div class="field">
         <label class="field__label" for="document">Receipt or confirmation</label>
         <input class="field__file" type="file" id="document" name="document" required
-               accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx" aria-describedby="document-limit">
+               accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx"
+             aria-describedby="document-limit<%= fieldErrors.document ? ' document-error' : '' %>"
+             <%- fieldErrors.document ? 'aria-invalid="true"' : '' %>>
         <p class="field__hint" id="document-limit">Up to 4&nbsp;MB per upload.</p>
+        <% if (fieldErrors.document) { %><p class="field__error" id="document-error"><%= fieldErrors.document[0] %></p><% } %>
       </div>
 
       <button class="button button--primary" type="submit">Submit for confirmation</button>

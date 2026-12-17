@@ -22,7 +22,6 @@ export async function show(req: Request, res: Response): Promise<void> {
     layout: 'layouts/portal',
     student,
     countries,
-    errors: {},
   });
 }
 
@@ -69,11 +68,19 @@ export async function changePassword(req: Request, res: Response): Promise<void>
     throw new ValidationError('Please check the passwords you entered.', parsed.error.flatten().fieldErrors);
   }
 
-  await authService.changePassword(
-    req.currentUser!.id,
-    parsed.data.currentPassword,
-    parsed.data.password,
-  );
+  try {
+    await authService.changePassword(
+      req.currentUser!.id,
+      parsed.data.currentPassword,
+      parsed.data.password,
+    );
+  } catch (err) {
+    // A wrong current password belongs next to that field.
+    if (err instanceof ValidationError && !err.details) {
+      throw new ValidationError(err.message, { currentPassword: [err.message] });
+    }
+    throw err;
+  }
 
   req.flash('success', 'Your password has been changed.');
   res.redirect('/portal/settings');

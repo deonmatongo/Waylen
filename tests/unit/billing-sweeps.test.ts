@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 const invoiceCreate = vi.fn();
 const invoiceFindFirst = vi.fn();
 const invoiceUpdateMany = vi.fn();
+const invoiceFindMany = vi.fn();
 const paymentUpdateMany = vi.fn();
 const dispatch = vi.fn();
 
@@ -27,6 +28,8 @@ vi.mock('../../src/config/database.js', () => {
           Promise.resolve({ number: 'INV-1', studentProfileId: 'sp', studentProfile: { userId: 'u1' } }),
         ),
         updateMany: (...a: unknown[]) => invoiceUpdateMany(...a),
+        findMany: (...a: unknown[]) => invoiceFindMany(...a),
+        count: vi.fn(() => Promise.resolve(45)),
       },
       payment: { updateMany: (...a: unknown[]) => paymentUpdateMany(...a) },
     },
@@ -41,7 +44,7 @@ const input = {
 };
 
 beforeEach(() => {
-  [invoiceCreate, invoiceFindFirst, invoiceUpdateMany, paymentUpdateMany, dispatch].forEach((m) => m.mockReset());
+  [invoiceCreate, invoiceFindFirst, invoiceUpdateMany, invoiceFindMany, paymentUpdateMany, dispatch].forEach((m) => m.mockReset());
 });
 
 describe('invoice number allocation', () => {
@@ -90,6 +93,35 @@ describe('reminders', () => {
     expect(where.OR[1].reminderSentAt.lt).toBeInstanceOf(Date);
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ event: 'invoice.reminder' }));
   });
+
+  it('reports the claim (stamp + previous value) and releases only while it is still ours', async () => {
+    invoiceUpdateMany.mockResolvedValueOnce({ count: 1 });
+    let claim: { invoiceId: string; previous: Date | null; stamp: Date } | undefined;
+    await billingService.recordReminderSent('i1', { minIntervalDays: 3, onClaim: (c) => (claim = c) });
+    expect(claim).toMatchObject({ invoiceId: 'i1', previous: null });
+    expect(invoiceUpdateMany.mock.calls[0]![0].where.AND).toEqual([{ reminderSentAt: null }]);
+    expect(invoiceUpdateMany.mock.calls[0]![0].data.reminderSentAt).toBe(claim!.stamp);
+
+    invoiceUpdateMany.mockResolvedValueOnce({ count: 1 });
+    expect(await billingService.releaseReminderClaim(claim!)).toBe(true);
+    expect(invoiceUpdateMany.mock.calls[1]![0]).toEqual({
+      where: { id: 'i1', reminderSentAt: claim!.stamp },
+      data: { reminderSentAt: null },
+    });
+
+    invoiceUpdateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await billingService.releaseReminderClaim(claim!)).toBe(false);
+  });
+
+  it('listReminderCandidates excludes already-attempted ids with notIn', async () => {
+    invoiceFindMany.mockResolvedValue([{ id: 'i9' }]);
+    expect(await billingService.listReminderCandidates(3, 10, ['i1', 'i2'])).toEqual(['i9']);
+    expect(invoiceFindMany.mock.calls[0]![0].where.id).toEqual({ notIn: ['i1', 'i2'] });
+    expect(invoiceFindMany.mock.calls[0]![0].take).toBe(10);
+
+    await billingService.listReminderCandidates(3, 10);
+    expect(invoiceFindMany.mock.calls[1]![0].where.id).toBeUndefined();
+  });
 });
 
 describe('expireStalePendingPayments', () => {
@@ -100,5 +132,22 @@ describe('expireStalePendingPayments', () => {
     expect(where).toMatchObject({ status: 'PENDING', provider: { not: null } });
     expect(Date.now() - where.createdAt.lt.getTime()).toBeGreaterThanOrEqual(48 * 3_600_000 - 1000);
     expect(data.status).toBe('FAILED');
+  });
+});
+
+describe('listPageForStudent', () => {
+  it('reports the next payment due across all open invoices, not just the current page', async () => {
+    const open = [
+      { id: 'a', number: 'INV-A', totalMinor: 100, paidMinor: 0, currency: 'EUR', status: 'SENT', dueAt: new Date('2027-03-01') },
+      { id: 'b', number: 'INV-B', totalMinor: 100, paidMinor: 100, currency: 'EUR', status: 'PARTIALLY_PAID', dueAt: new Date('2026-01-01') },
+      { id: 'c', number: 'INV-C', totalMinor: 100, paidMinor: 40, currency: 'EUR', status: 'OVERDUE', dueAt: new Date('2027-01-15') },
+      { id: 'd', number: 'INV-D', totalMinor: 100, paidMinor: 0, currency: 'EUR', status: 'SENT', dueAt: null },
+    ];
+    // First findMany is the page of items, second is the open-invoice summary.
+    invoiceFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce(open);
+    const result = await billingService.listPageForStudent('sp', { page: 3, perPage: 20 });
+    expect(result.totalPages).toBe(3);
+    expect(result.nextDue).toMatchObject({ id: 'c', number: 'INV-C' });
+    expect(invoiceFindMany.mock.calls[1]![0].select).toMatchObject({ dueAt: true, id: true, number: true });
   });
 });

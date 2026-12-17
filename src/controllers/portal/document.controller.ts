@@ -58,11 +58,17 @@ export async function checklist(req: Request, res: Response): Promise<void> {
 export async function upload(req: Request, res: Response): Promise<void> {
   const student = await findStudentByUserId(req.currentUser!.id);
   if (!student) throw new NotFoundError('We could not find your student profile.');
-  if (!req.file) throw new ValidationError('Please choose a file to upload.');
 
   const parsed = documentUploadSchema.safeParse(req.body);
-  if (!parsed.success) {
-    throw new ValidationError('Please choose which type of document this is.');
+  const missingFile = 'Please choose a file to upload.';
+  if (!parsed.success || !req.file) {
+    throw new ValidationError(
+      parsed.success ? missingFile : 'Please choose which type of document this is.',
+      {
+        ...(parsed.success ? {} : { type: ['Choose which type of document this is'], ...parsed.error.flatten().fieldErrors }),
+        ...(req.file ? {} : { document: [missingFile] }),
+      },
+    );
   }
 
   await documentService.uploadForStudent({

@@ -9,6 +9,22 @@ import { appointmentSchema, studentRescheduleSchema } from '../../validators/app
 import { businessFormatter } from '../../services/availability.service.js';
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
 
+/**
+ * The time is the only thing a student picks that the service can reject
+ * (slot taken, in the past, outside hours), so a service-level validation
+ * error is shown at the slot picker rather than only as a banner.
+ */
+async function atSlotField<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (err) {
+    if (err instanceof ValidationError && !err.details) {
+      throw new ValidationError(err.message, { startsAt: [err.message] });
+    }
+    throw err;
+  }
+}
+
 export async function index(req: Request, res: Response): Promise<void> {
   const student = await findStudentByUserId(req.currentUser!.id);
   if (!student) throw new NotFoundError('We could not find your student profile.');
@@ -44,8 +60,7 @@ export async function create(req: Request, res: Response): Promise<void> {
     slots,
     zoned: businessFormatter(),
     counsellor: student.assignedCounsellor,
-    values: {},
-    errors: {},
+    // `errors` / `values` come from res.locals after a rejected submission.
   });
 }
 
@@ -58,11 +73,13 @@ export async function store(req: Request, res: Response): Promise<void> {
     throw new ValidationError('Please check the appointment details.', parsed.error.flatten().fieldErrors);
   }
 
-  await appointmentService.requestAsStudent({
-    studentProfileId: student.id,
-    userId: req.currentUser!.id,
-    ...parsed.data,
-  });
+  await atSlotField(
+    appointmentService.requestAsStudent({
+      studentProfileId: student.id,
+      userId: req.currentUser!.id,
+      ...parsed.data,
+    }),
+  );
 
   req.flash('success', 'Your appointment request has been sent. We will confirm the time shortly.');
   res.redirect('/portal/appointments');
@@ -108,11 +125,13 @@ export async function reschedule(req: Request, res: Response): Promise<void> {
     throw new ValidationError('Please choose a new time.', parsed.error.flatten().fieldErrors);
   }
 
-  await appointmentService.reschedule(req.params.id as string, {
-    actorId: req.currentUser!.id,
-    studentProfileId: student.id,
-    startsAt: parsed.data.startsAt,
-  });
+  await atSlotField(
+    appointmentService.reschedule(req.params.id as string, {
+      actorId: req.currentUser!.id,
+      studentProfileId: student.id,
+      startsAt: parsed.data.startsAt,
+    }),
+  );
 
   req.flash('success', 'Your appointment has been rescheduled.');
   res.redirect('/portal/appointments');

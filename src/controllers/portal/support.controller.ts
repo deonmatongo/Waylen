@@ -97,7 +97,9 @@ export async function replyTicket(req: Request, res: Response): Promise<void> {
   if (!student) throw new NotFoundError('We could not find your student profile.');
 
   const parsed = ticketReplySchema.safeParse(req.body);
-  if (!parsed.success) throw new ValidationError('Please write a message before sending.');
+  if (!parsed.success) {
+    throw new ValidationError('Please write a message before sending.', parsed.error.flatten().fieldErrors);
+  }
 
   await supportService.replyAsStudent(req.params.ticketId as string, student.id, req.currentUser!.id, parsed.data.body);
   res.redirect(`/portal/support/tickets/${req.params.ticketId}`);

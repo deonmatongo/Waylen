@@ -10,10 +10,11 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import type { Express } from 'express';
+import type { Server } from 'node:http';
+import { listenOnLoopback } from '../support/loopback.js';
 import type { PrismaClient } from '@prisma/client';
 
-let app: Express;
+let app: Server;
 let prisma: PrismaClient;
 
 const RUN_ID = `partner-referral-${Date.now()}`;
@@ -71,7 +72,7 @@ beforeAll(async () => {
   const { hashPassword } = await import('../../src/utils/crypto.js');
   const { studentReference } = await import('../../src/utils/reference.js');
 
-  app = appModule.createApp();
+  app = await listenOnLoopback(appModule.createApp());
   prisma = dbModule.prisma;
 
   const passwordHash = await hashPassword(ADMIN_PASSWORD);

@@ -60,3 +60,20 @@ describe('initial destinations (PRD §4.3)', () => {
     expect(names).toHaveLength(7);
   });
 });
+
+describe('appointment types', () => {
+  it('labels every AppointmentType and both booking validators accept each one', async () => {
+    const { AppointmentType } = await import('@prisma/client');
+    const { APPOINTMENT_TYPE_LABELS } = await import('../../src/config/constants.js');
+    const { appointmentSchema } = await import('../../src/validators/appointment.validator.js');
+    const { consultationSchema } = await import('../../src/validators/contact.validator.js');
+    const types = Object.values(AppointmentType);
+    expect(types).toContain('DOCUMENT_REVIEW');
+    expect(Object.keys(APPOINTMENT_TYPE_LABELS).sort()).toEqual([...types].sort());
+    expect(APPOINTMENT_TYPE_LABELS.DOCUMENT_REVIEW).toBe('Document Review');
+    for (const type of types) {
+      expect(appointmentSchema.shape.type.safeParse(type).success).toBe(true);
+      expect(consultationSchema.shape.type.safeParse(type).success).toBe(true);
+    }
+  });
+});

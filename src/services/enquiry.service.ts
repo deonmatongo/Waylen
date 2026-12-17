@@ -80,8 +80,8 @@ export const enquiryService = {
       ...(filters.search
         ? {
             OR: [
-              { fullName: { contains: filters.search } },
-              { email: { contains: filters.search } },
+              { fullName: { contains: filters.search, mode: 'insensitive' as const } },
+              { email: { contains: filters.search, mode: 'insensitive' as const } },
             ],
           }
         : {}),

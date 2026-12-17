@@ -16,3 +16,4 @@ describe('htmlToText', () => {
     expect(htmlToText('<head><title>t</title></head><style>p{}</style><p>Tom &amp; Jerry&nbsp;&#169; &#x41;</p>')).toBe('Tom & Jerry © A');
   });
 });
+
