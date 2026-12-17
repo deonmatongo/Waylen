@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 const STRIPE_WEBHOOK_SECRET = 'whsec_test_0000000000000000000000000000000000000000';
 const PAYSTACK_SECRET_KEY = 'sk_test_paystack_0000000000000000000000';
 const FLUTTERWAVE_SECRET_KEY = 'FLWSECK_TEST-0000000000000000000000000000-X';
+const FLUTTERWAVE_WEBHOOK_HASH = 'dashboard-secret-hash-0000';
 
 const applyGatewayPaymentOutcome = vi.fn();
 
@@ -69,6 +70,7 @@ describe('payment gateway webhooks', () => {
     process.env.STRIPE_WEBHOOK_SECRET = STRIPE_WEBHOOK_SECRET;
     process.env.PAYSTACK_SECRET_KEY = PAYSTACK_SECRET_KEY;
     process.env.FLUTTERWAVE_SECRET_KEY = FLUTTERWAVE_SECRET_KEY;
+    process.env.FLUTTERWAVE_WEBHOOK_HASH = FLUTTERWAVE_WEBHOOK_HASH;
   });
 
   afterEach(() => {
@@ -366,6 +368,31 @@ describe('payment gateway webhooks', () => {
   });
 
   describe('Flutterwave', () => {
+    it('rejects the API secret key as verif-hash: only the dashboard secret hash is accepted', async () => {
+      const { flutterwave } = await import('../../src/controllers/webhooks/payment.controller.js');
+      const payload = Buffer.from(
+        JSON.stringify({ event: 'charge.completed', data: { id: 1, tx_ref: 'wyl_fw_1', status: 'failed' } }),
+      );
+      const res = mockRes();
+      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, payload), asResponse(res));
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(applyGatewayPaymentOutcome).not.toHaveBeenCalled();
+    });
+
+    it('rejects every webhook when FLUTTERWAVE_WEBHOOK_HASH is unset (no fallback to the API secret)', async () => {
+      delete process.env.FLUTTERWAVE_WEBHOOK_HASH;
+      const { flutterwave } = await import('../../src/controllers/webhooks/payment.controller.js');
+      const payload = Buffer.from(
+        JSON.stringify({ event: 'charge.completed', data: { id: 1, tx_ref: 'wyl_fw_1', status: 'failed' } }),
+      );
+      for (const hash of [FLUTTERWAVE_SECRET_KEY, FLUTTERWAVE_WEBHOOK_HASH]) {
+        const res = mockRes();
+        await flutterwave(mockReq({ 'verif-hash': hash }, payload), asResponse(res));
+        expect(res.status).toHaveBeenCalledWith(400);
+      }
+      expect(applyGatewayPaymentOutcome).not.toHaveBeenCalled();
+    });
+
     it('rejects a webhook whose verif-hash does not match the configured secret', async () => {
       const { flutterwave } = await import('../../src/controllers/webhooks/payment.controller.js');
 
@@ -395,7 +422,7 @@ describe('payment gateway webhooks', () => {
         JSON.stringify({ event: 'charge.completed', data: { id: 99, tx_ref: 'wyl_fw_1', status: 'successful' } }),
       );
 
-      const req = mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, payload);
+      const req = mockReq({ 'verif-hash': FLUTTERWAVE_WEBHOOK_HASH }, payload);
       const res = mockRes();
 
       await flutterwave(req, asResponse(res));
@@ -425,14 +452,14 @@ describe('payment gateway webhooks', () => {
       verifyFlutterwaveTransaction.mockResolvedValue({
         status: 'successful', txRef: 'wyl_fw_9', amountMinor: 1, currency: 'NGN', invoiceId: 'inv_verify',
       });
-      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, payload({ invoiceId: 'inv_body' })), asResponse(mockRes()));
+      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_WEBHOOK_HASH }, payload({ invoiceId: 'inv_body' })), asResponse(mockRes()));
       expect(applyGatewayPaymentOutcome).toHaveBeenLastCalledWith(expect.objectContaining({ invoiceIdHint: 'inv_verify' }));
 
       // Falls back to the webhook body's meta_data.
       verifyFlutterwaveTransaction.mockResolvedValue({
         status: 'successful', txRef: 'wyl_fw_9', amountMinor: 1, currency: 'NGN',
       });
-      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, payload({ invoiceId: 'inv_body' })), asResponse(mockRes()));
+      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_WEBHOOK_HASH }, payload({ invoiceId: 'inv_body' })), asResponse(mockRes()));
       expect(applyGatewayPaymentOutcome).toHaveBeenLastCalledWith(expect.objectContaining({ invoiceIdHint: 'inv_body' }));
     });
 
@@ -444,7 +471,7 @@ describe('payment gateway webhooks', () => {
       );
       const res = mockRes();
 
-      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, payload), asResponse(res));
+      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_WEBHOOK_HASH }, payload), asResponse(res));
 
       expect(res.status).toHaveBeenCalledWith(503);
       expect(applyGatewayPaymentOutcome).not.toHaveBeenCalled();
@@ -463,7 +490,7 @@ describe('payment gateway webhooks', () => {
       );
       const res = mockRes();
 
-      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, payload), asResponse(res));
+      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_WEBHOOK_HASH }, payload), asResponse(res));
 
       expect(applyGatewayPaymentOutcome).not.toHaveBeenCalled();
     });
@@ -472,7 +499,7 @@ describe('payment gateway webhooks', () => {
       const { flutterwave } = await import('../../src/controllers/webhooks/payment.controller.js');
       const res = mockRes();
 
-      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, Buffer.from('{oops')), asResponse(res));
+      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_WEBHOOK_HASH }, Buffer.from('{oops')), asResponse(res));
 
       expect(res.status).toHaveBeenCalledWith(400);
     });
@@ -484,7 +511,7 @@ describe('payment gateway webhooks', () => {
         JSON.stringify({ event: 'charge.completed', data: { tx_ref: 'wyl_fw_2', status: 'failed' } }),
       );
 
-      const req = mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, payload);
+      const req = mockReq({ 'verif-hash': FLUTTERWAVE_WEBHOOK_HASH }, payload);
       const res = mockRes();
 
       await flutterwave(req, asResponse(res));

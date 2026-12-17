@@ -252,12 +252,16 @@ export async function paystack(req: Request, res: Response): Promise<void> {
 export async function flutterwave(req: Request, res: Response): Promise<void> {
   const signature = req.get('verif-hash');
 
-  if (!env.FLUTTERWAVE_SECRET_KEY || !signature) {
+  // Compared against the dashboard "Secret hash" only — never the API secret
+  // key, which would then be sent in every webhook. Unset means no webhook
+  // can be verified (production refuses to boot that way, see env.ts).
+  if (!env.FLUTTERWAVE_WEBHOOK_HASH || !signature) {
+    if (!env.FLUTTERWAVE_WEBHOOK_HASH) logger.error('Flutterwave webhook received but FLUTTERWAVE_WEBHOOK_HASH is not set');
     res.status(400).json({ error: 'Signature verification failed' });
     return;
   }
 
-  if (!safeCompare(signature, env.FLUTTERWAVE_SECRET_KEY)) {
+  if (!safeCompare(signature, env.FLUTTERWAVE_WEBHOOK_HASH)) {
     logger.warn('Flutterwave webhook hash mismatch');
     res.status(400).json({ error: 'Signature verification failed' });
     return;

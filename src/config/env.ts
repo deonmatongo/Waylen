@@ -80,6 +80,10 @@ const schema = z.object({
   STRIPE_PUBLISHABLE_KEY: z.string().optional(),
   PAYSTACK_SECRET_KEY: z.string().optional(),
   FLUTTERWAVE_SECRET_KEY: z.string().optional(),
+  // The "Secret hash" set in the Flutterwave dashboard, which Flutterwave
+  // sends back as the `verif-hash` header on every webhook. Must NOT be the
+  // API secret key: Flutterwave transmits it with each delivery.
+  FLUTTERWAVE_WEBHOOK_HASH: z.string().min(1).optional(),
 
   // Shared rate-limit store (src/middleware/rateLimit.ts). Optional: when
   // unset, rate limiting falls back to the per-process in-memory store.
@@ -136,6 +140,56 @@ export function resolveMaxUploadMb(
     return { mb: VERCEL_MAX_UPLOAD_MB, clamped: true };
   }
   return { mb: configuredMb, clamped: false };
+}
+
+type PaymentConfig = Pick<
+  z.infer<typeof schema>,
+  | 'FEATURE_PAYMENTS'
+  | 'STRIPE_SECRET_KEY'
+  | 'STRIPE_WEBHOOK_SECRET'
+  | 'PAYSTACK_SECRET_KEY'
+  | 'FLUTTERWAVE_SECRET_KEY'
+  | 'FLUTTERWAVE_WEBHOOK_HASH'
+>;
+
+/**
+ * Production payment configuration problems, as `[envVar, message]` pairs.
+ * Each enabled gateway must be able to verify its webhooks, or checkouts
+ * succeed at the gateway but never settle here. Paystack signs webhooks with
+ * its API secret (HMAC-SHA512), so it has no separate webhook secret.
+ */
+export function paymentConfigIssues(data: PaymentConfig): Array<[keyof PaymentConfig, string]> {
+  if (!data.FEATURE_PAYMENTS) return [];
+  const issues: Array<[keyof PaymentConfig, string]> = [];
+  if (!data.STRIPE_SECRET_KEY && !data.PAYSTACK_SECRET_KEY && !data.FLUTTERWAVE_SECRET_KEY) {
+    issues.push([
+      'FEATURE_PAYMENTS',
+      'FEATURE_PAYMENTS=true requires at least one gateway key (STRIPE_SECRET_KEY, PAYSTACK_SECRET_KEY or FLUTTERWAVE_SECRET_KEY) in production',
+    ]);
+  }
+  if (data.STRIPE_SECRET_KEY && !data.STRIPE_WEBHOOK_SECRET) {
+    issues.push([
+      'STRIPE_WEBHOOK_SECRET',
+      'STRIPE_WEBHOOK_SECRET is required in production when STRIPE_SECRET_KEY is set; without it every Stripe webhook is rejected and payments never settle',
+    ]);
+  }
+  if (data.FLUTTERWAVE_SECRET_KEY && !data.FLUTTERWAVE_WEBHOOK_HASH) {
+    issues.push([
+      'FLUTTERWAVE_WEBHOOK_HASH',
+      'FLUTTERWAVE_WEBHOOK_HASH is required in production when FLUTTERWAVE_SECRET_KEY is set; set it to the dashboard "Secret hash" (not the API secret key)',
+    ]);
+  }
+  if (
+    data.FLUTTERWAVE_WEBHOOK_HASH &&
+    data.FLUTTERWAVE_SECRET_KEY &&
+    data.FLUTTERWAVE_WEBHOOK_HASH === data.FLUTTERWAVE_SECRET_KEY
+  ) {
+    issues.push([
+      'FLUTTERWAVE_WEBHOOK_HASH',
+      'FLUTTERWAVE_WEBHOOK_HASH must differ from FLUTTERWAVE_SECRET_KEY; Flutterwave sends the hash with every webhook',
+    ]);
+  }
+  return issues;
 }
 
 // Case-insensitive substrings that mark a copied-from-.env.example or test value.
@@ -211,18 +265,8 @@ const refined = schema.superRefine((data, ctx) => {
       }
     }
 
-    if (
-      data.FEATURE_PAYMENTS &&
-      !data.STRIPE_SECRET_KEY &&
-      !data.PAYSTACK_SECRET_KEY &&
-      !data.FLUTTERWAVE_SECRET_KEY
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['FEATURE_PAYMENTS'],
-        message:
-          'FEATURE_PAYMENTS=true requires at least one gateway key (STRIPE_SECRET_KEY, PAYSTACK_SECRET_KEY or FLUTTERWAVE_SECRET_KEY) in production',
-      });
+    for (const [key, message] of paymentConfigIssues(data)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message });
     }
 
     if (data.STORAGE_DRIVER === 'local' && process.env.VERCEL) {
