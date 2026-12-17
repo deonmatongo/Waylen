@@ -297,7 +297,7 @@ export const ADMIN_NAV = [
   { label: 'Invoices', href: '/admin/invoices', icon: 'credit-card', feature: 'payments', group: 'Operations' },
   { label: 'Webinars', href: '/admin/webinars', icon: 'video', group: 'Operations' },
   { label: 'CRM', href: '/admin/enquiries', icon: 'inbox', group: 'Operations' },
-  { label: 'Support Tickets', href: '/admin/support', icon: 'message-circle', group: 'Operations' },
+  { label: 'Support Tickets', href: '/admin/support', icon: 'life-buoy', group: 'Operations' },
   { label: 'Content', href: '/admin/content', icon: 'edit', group: 'Content' },
   { label: 'Countries', href: '/admin/countries', icon: 'globe', group: 'Content' },
   { label: 'Partners', href: '/admin/partners', icon: 'briefcase', feature: 'partnerDirectory', group: 'Content' },

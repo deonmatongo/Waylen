@@ -327,6 +327,7 @@
       var filter = picker.querySelector('[data-slot-day-filter]');
       var select = picker.querySelector('[data-slot-day-select]');
       var error = picker.querySelector('[data-slot-error]');
+      var summary = picker.querySelector('[data-slot-selected]');
       var form = picker.closest('form');
       if (days.length < 2 || !filter || !select || !form) return;
 
@@ -338,15 +339,43 @@
         days.forEach(function (day) { day.hidden = day.getAttribute('data-slot-day') !== key; });
       }
 
+      // "Selected: Tuesday 20 October, 10:00" — a live region, so the choice
+      // (or its clearing) is visible and announced.
+      function updateSummary() {
+        if (!summary) return;
+        var current = picker.querySelector('input[type="radio"]:checked');
+        if (!current) {
+          summary.textContent = 'No time selected yet.';
+          return;
+        }
+        var day = current.closest('[data-slot-day]');
+        var dateLabel = day.querySelector('.slot-picker__date');
+        var timeLabel = current.parentElement.querySelector('span');
+        summary.textContent = 'Selected: ' + (dateLabel ? dateLabel.textContent.trim() : '') +
+          (timeLabel ? ', ' + timeLabel.textContent.trim() : '');
+      }
+
       var checked = picker.querySelector('input[type="radio"]:checked');
       var initial = checked ? checked.closest('[data-slot-day]') : days[0];
       select.value = initial.getAttribute('data-slot-day');
       show(select.value);
+      if (summary) summary.hidden = false;
+      updateSummary();
 
-      select.addEventListener('change', function () { show(select.value); });
+      // Switching day clears a time picked on another day: a hidden but
+      // still-checked radio would otherwise be submitted with nothing visible.
+      select.addEventListener('change', function () {
+        show(select.value);
+        radios.forEach(function (radio) {
+          if (radio.checked && radio.closest('[data-slot-day]').hidden) radio.checked = false;
+        });
+        updateSummary();
+      });
 
       picker.addEventListener('change', function (event) {
-        if (event.target.name === 'startsAt' && error) {
+        if (event.target.name !== 'startsAt') return;
+        updateSummary();
+        if (error) {
           error.hidden = true;
           error.textContent = '';
         }

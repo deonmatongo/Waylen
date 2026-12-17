@@ -58,6 +58,9 @@
     </div>
   <% } %>
 
+  <% if (pickerDays.length) { %>
+    <p class="slot-picker__selected" data-slot-selected aria-live="polite" hidden></p>
+  <% } %>
   <p class="field__hint" id="startsAt-hint">
     Sessions are <%= durationMinutes %> minutes. Times are shown in <%= zoned.timeZone.replace(/_/g, ' ') %> time.
   </p>

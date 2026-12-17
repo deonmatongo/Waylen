@@ -5655,6 +5655,13 @@ html[data-motion-ready] .reveal.is-visible {
   padding: 0;
 }
 
+.slot-picker__selected {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
 /* Portal date filter above the slot list (JS-revealed; see initSlotPickers). */
 .slot-picker__filter {
   max-width: 22rem;
