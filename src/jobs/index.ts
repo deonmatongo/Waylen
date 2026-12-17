@@ -20,7 +20,7 @@ import { notificationService } from '../services/notification.service.js';
 interface ScheduledJob {
   name: string;
   everyMs: number;
-  run: () => Promise<void>;
+  run: () => Promise<unknown>;
 }
 
 const MINUTE = 60_000;
@@ -28,7 +28,7 @@ const HOUR = 3_600_000;
 
 const JOBS: ScheduledJob[] = [
   { name: 'appointment-reminders', everyMs: HOUR, run: () => sendAppointmentReminders({ lookaheadHours: 24 }) },
-  { name: 'webinar-reminders', everyMs: HOUR, run: sendWebinarReminders },
+  { name: 'webinar-reminders', everyMs: HOUR, run: () => sendWebinarReminders() },
   {
     name: 'notification-retry',
     everyMs: 15 * MINUTE,
@@ -36,7 +36,7 @@ const JOBS: ScheduledJob[] = [
       await notificationService.retryFailed();
     },
   },
-  { name: 'overdue-invoices', everyMs: 12 * HOUR, run: flagOverdueInvoices },
+  { name: 'overdue-invoices', everyMs: 12 * HOUR, run: () => flagOverdueInvoices() },
   {
     name: 'retention',
     everyMs: 24 * HOUR,

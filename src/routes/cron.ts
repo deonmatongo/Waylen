@@ -8,6 +8,10 @@
  * on. Vercel Cron instead calls these routes directly on the schedule
  * configured in `vercel.json`'s `crons` array.
  *
+ * The reminder sweeps are bounded per run (batch size, concurrency, a 20s
+ * time budget; see jobs/batch.ts) so they finish inside maxDuration=30s.
+ * Their JSON response reports what was sent and what was deferred.
+ *
  * Mounted before session/CSRF middleware, like `webhookRouter`: the caller is
  * Vercel's scheduler, not a browser with a cookie.
  */
@@ -47,24 +51,24 @@ cronRouter.use(requireCronSecret);
 cronRouter.get(
   '/appointment-reminders',
   asyncHandler(async (_req, res) => {
-    await sendAppointmentReminders();
-    res.status(200).json({ ok: true });
+    const result = await sendAppointmentReminders();
+    res.status(200).json({ ok: true, ...result });
   }),
 );
 
 cronRouter.get(
   '/webinar-reminders',
   asyncHandler(async (_req, res) => {
-    await sendWebinarReminders();
-    res.status(200).json({ ok: true });
+    const result = await sendWebinarReminders();
+    res.status(200).json({ ok: true, ...result });
   }),
 );
 
 cronRouter.get(
   '/overdue-invoices',
   asyncHandler(async (_req, res) => {
-    await flagOverdueInvoices();
-    res.status(200).json({ ok: true });
+    const result = await flagOverdueInvoices();
+    res.status(200).json({ ok: true, ...(result ?? { disabled: 'FEATURE_PAYMENTS is off' }) });
   }),
 );
 

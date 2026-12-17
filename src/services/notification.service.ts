@@ -9,6 +9,7 @@ import type { NotificationChannel, Prisma } from '@prisma/client';
 import { prisma } from '../config/database.js';
 import { logger } from '../config/logger.js';
 import { mailService } from './mail.service.js';
+import { runBatch } from '../jobs/batch.js';
 
 /** Event keys, matching the triggers named in PRD §5.2. */
 export type NotificationEvent =
@@ -126,52 +127,69 @@ export const notificationService = {
       include: { user: { select: { email: true, fullName: true } } },
     });
 
-    let sent = 0;
-    let failed = 0;
-    let processed = 0;
-    for (const row of rows) {
-      if (processed >= limit) break;
-      if (row.emailAttempts >= maxAttempts) continue;
-      if (!isRetryDue(row.emailAttempts, row.lastAttemptAt, now)) continue;
+    // Bounded like the other cron sweeps (jobs/batch.ts): 5 sends at a time,
+    // no new sends after the start budget, and a hard per-send timeout so a
+    // hung SMTP call can't run past the 30s function limit.
+    const due = rows
+      .filter((row) => row.emailAttempts < maxAttempts && isRetryDue(row.emailAttempts, row.lastAttemptAt, now))
+      .slice(0, limit);
 
-      // Claim the attempt (compare-and-set on emailAttempts) so overlapping
-      // cron runs do not double-send.
-      const attempt = row.emailAttempts + 1;
-      const claimed = await prisma.notification.updateMany({
-        where: { id: row.id, sentAt: null, emailAttempts: row.emailAttempts },
-        data: { emailAttempts: attempt, lastAttemptAt: new Date() },
+    const markFailed = (id: string, attempt: number, reason: string) =>
+      prisma.notification.update({
+        where: { id },
+        data: {
+          failureReason: attempt >= maxAttempts ? `Permanently failed after ${attempt} attempts: ${reason}` : reason,
+        },
       });
-      if (claimed.count === 0) continue;
-      processed++;
 
-      const extra =
-        row.emailData && typeof row.emailData === 'object' && !Array.isArray(row.emailData)
-          ? (row.emailData as Record<string, unknown>)
-          : {};
-
-      try {
-        await mailService.send({
-          to: row.user.email,
-          subject: row.title,
-          template: row.emailTemplate ?? 'generic',
-          data: { fullName: row.user.fullName, title: row.title, body: row.body, actionUrl: row.actionUrl, ...extra },
+    const result = await runBatch(
+      'notification-retry',
+      due,
+      async (row) => {
+        // Claim the attempt (compare-and-set on emailAttempts) so overlapping
+        // cron runs do not double-send.
+        const attempt = row.emailAttempts + 1;
+        const claimed = await prisma.notification.updateMany({
+          where: { id: row.id, sentAt: null, emailAttempts: row.emailAttempts },
+          data: { emailAttempts: attempt, lastAttemptAt: new Date() },
         });
+        if (claimed.count === 0) return false;
+
+        const extra =
+          row.emailData && typeof row.emailData === 'object' && !Array.isArray(row.emailData)
+            ? (row.emailData as Record<string, unknown>)
+            : {};
+
+        try {
+          await mailService.send({
+            to: row.user.email,
+            subject: row.title,
+            template: row.emailTemplate ?? 'generic',
+            data: { fullName: row.user.fullName, title: row.title, body: row.body, actionUrl: row.actionUrl, ...extra },
+          });
+        } catch (err) {
+          logger.error({ err, notificationId: row.id, attempt }, 'Notification email retry failed');
+          await markFailed(row.id, attempt, err instanceof Error ? err.message : 'Unknown error');
+          throw err;
+        }
+        // Also covers a send that finished after its timeout: it was delivered.
         await prisma.notification.update({
           where: { id: row.id },
           data: { sentAt: new Date(), failureReason: null },
         });
-        sent++;
-      } catch (err) {
-        failed++;
-        logger.error({ err, notificationId: row.id, attempt }, 'Notification email retry failed');
-        const reason = err instanceof Error ? err.message : 'Unknown error';
-        await prisma.notification.update({
-          where: { id: row.id },
-          data: {
-            failureReason: attempt >= maxAttempts ? `Permanently failed after ${attempt} attempts: ${reason}` : reason,
-          },
-        });
-      }
+        return true;
+      },
+      {
+        // The attempt is already counted by the claim; recording a reason
+        // keeps the row eligible for the next run after its backoff.
+        onTimeout: (row) => markFailed(row.id, row.emailAttempts + 1, 'Timed out while sending'),
+      },
+    );
+
+    const sent = result.succeeded;
+    const failed = result.failed;
+    if (result.timedOut) {
+      logger.warn({ deferred: result.deferred }, 'Notification retry hit its time budget; rest left for the next run');
     }
     return { sent, failed };
   },

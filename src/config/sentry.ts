@@ -1,8 +1,9 @@
 /**
- * Error reporting (Sentry) — wired, but inactive without a real DSN.
+ * Error reporting (Sentry). Inactive without a DSN.
  *
- * `SENTRY_DSN` is unset in every environment this runs in today (see
- * `docs/architecture.md`). `initSentry()` and `captureUnexpectedError()` are
+ * `SENTRY_DSN` should be set for Production and Preview; when it's missing in
+ * production, env.ts logs a loud error at boot (it does not exit).
+ * `initSentry()` and `captureUnexpectedError()` are
  * both deliberate no-ops in that case: they must never throw, and must never
  * attempt a network call, since there is nowhere to send it. Only genuinely
  * unexpected (non-operational, 500-class) errors are reported — the same
@@ -13,6 +14,8 @@ import * as Sentry from '@sentry/node';
 import { env } from './env.js';
 
 let initialized = false;
+/** Set when an event was captured and has not been flushed yet. */
+let unflushed = false;
 
 /**
  * Call once, as early as possible in the process lifecycle (see
@@ -64,4 +67,27 @@ export function captureUnexpectedError(err: unknown, context: UnexpectedErrorCon
     tags,
     extra: context.status !== undefined ? { status: context.status } : {},
   });
+  unflushed = true;
+}
+
+/** Whether an event was captured since the last flush. */
+export function hasUnflushedEvents(): boolean {
+  return unflushed;
+}
+
+/**
+ * Waits (up to `timeoutMs`) for captured events to be delivered. Serverless
+ * platforms freeze the instance once the response is done, so an event that
+ * is still queued in the transport at that point is lost; call this before
+ * the invocation ends. A no-op when Sentry is off or nothing is pending, and
+ * never throws.
+ */
+export async function flushSentry(timeoutMs = 2000): Promise<void> {
+  if (!initialized || !unflushed) return;
+  unflushed = false;
+  try {
+    await Sentry.flush(timeoutMs);
+  } catch {
+    // Reporting must never become the failure.
+  }
 }

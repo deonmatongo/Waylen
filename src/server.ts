@@ -19,24 +19,30 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
-import { initSentry, captureUnexpectedError } from './config/sentry.js';
+import { initSentry, captureUnexpectedError, flushSentry } from './config/sentry.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { startScheduledJobs, stopScheduledJobs } from './jobs/index.js';
 import { isGraphConfigured } from './services/graph-client.service.js';
 
 // As early as possible in the process lifecycle — before the app is built,
-// before any request can arrive. A no-op when SENTRY_DSN is unset (every
-// environment today; see docs/architecture.md).
+// before any request can arrive. A no-op when SENTRY_DSN is unset (allowed
+// outside production).
 initSentry();
 
 type ExpressApp = ReturnType<typeof createApp>;
 
 let appPromise: Promise<ExpressApp> | null = null;
 
-/** One-time setup, memoized — safe to call on every request. */
-function getApp(): Promise<ExpressApp> {
+/**
+ * One-time setup, memoized — safe to call on every request.
+ *
+ * A failed setup (e.g. the database was briefly unreachable) is not cached:
+ * otherwise every later request on this warm instance would get the same
+ * rejected promise until the platform recycled it. The next call retries.
+ */
+export function getApp(): Promise<ExpressApp> {
   if (!appPromise) {
-    appPromise = (async () => {
+    const attempt = (async () => {
       await connectDatabase();
       if (!isGraphConfigured) {
         logger.warn(
@@ -47,8 +53,22 @@ function getApp(): Promise<ExpressApp> {
       }
       return createApp();
     })();
+    appPromise = attempt;
+    attempt.catch(() => {
+      // Only clear it if a newer attempt hasn't replaced it already.
+      if (appPromise === attempt) appPromise = null;
+    });
   }
   return appPromise;
+}
+
+/** Resolves once the response has been sent or the connection dropped. */
+function responseDone(res: ServerResponse): Promise<void> {
+  if (res.writableFinished || res.destroyed) return Promise.resolve();
+  return new Promise((resolve) => {
+    res.once('finish', resolve);
+    res.once('close', resolve);
+  });
 }
 
 /**
@@ -56,8 +76,28 @@ function getApp(): Promise<ExpressApp> {
  * host never calls it (it calls `main()` below instead).
  */
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const app = await getApp();
+  let app: ExpressApp;
+  try {
+    app = await getApp();
+  } catch (err) {
+    logger.error({ err }, 'App setup failed; will retry on the next request');
+    captureUnexpectedError(err, { source: 'coldStart' });
+    await flushSentry();
+    if (!res.headersSent) {
+      res.statusCode = 503;
+      res.setHeader('Retry-After', '5');
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    }
+    res.end('The service is temporarily unavailable. Please try again in a moment.');
+    return;
+  }
+
+  const done = responseDone(res);
   app(req, res);
+  await done;
+  // Deliver anything captured during this request before the platform
+  // freezes the instance. No-op (no network) when nothing was captured.
+  await flushSentry();
 }
 
 // Registered unconditionally (main()'s copies below only run on a
@@ -75,10 +115,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 process.on('unhandledRejection', (reason) => {
   logger.error({ reason }, 'Unhandled promise rejection');
   captureUnexpectedError(reason, { source: 'unhandledRejection' });
+  void flushSentry();
 });
 process.on('uncaughtException', (err) => {
   logger.error({ err }, 'Uncaught exception');
   captureUnexpectedError(err, { source: 'uncaughtException' });
+  void flushSentry();
 });
 
 async function main(): Promise<void> {
