@@ -147,6 +147,28 @@
     });
   }
 
+  /**
+   * Safety net for the .table-scroll pattern: a scrollable region must be
+   * keyboard-focusable and named (axe scrollable-region-focusable). Views
+   * should set role/tabindex/aria-label themselves; this fills in any that
+   * don't, naming the region from the table caption or nearest heading.
+   */
+  function initTableScroll() {
+    document.querySelectorAll('.table-scroll').forEach(function (region) {
+      if (!region.hasAttribute('tabindex')) region.setAttribute('tabindex', '0');
+      if (!region.hasAttribute('role')) region.setAttribute('role', 'region');
+      if (!region.hasAttribute('aria-label') && !region.hasAttribute('aria-labelledby')) {
+        var caption = region.querySelector('caption');
+        var heading = null;
+        for (var el = region.previousElementSibling; el && !heading; el = el.previousElementSibling) {
+          if (/^H[1-6]$/.test(el.tagName)) heading = el;
+        }
+        var name = (caption || heading || {}).textContent;
+        region.setAttribute('aria-label', name ? name.trim() : 'Table');
+      }
+    });
+  }
+
   /** Copy-to-clipboard button on the portal's "Refer a friend" page. */
   function initReferralCopy() {
     var button = document.querySelector('[data-copy-referral]');
@@ -606,7 +628,42 @@
 
     // First visit shows the banner; afterwards it is reopened on demand from
     // the footer's "Cookie settings" button.
+    var root = document.documentElement;
+
+    // Reserve the banner's height at the bottom of the page while it is
+    // open (see .has-cookie-banner in the CSS) so nothing stays stuck
+    // behind it; cleared again when the banner closes.
+    function syncOffset() {
+      if (banner.hidden) {
+        root.classList.remove('has-cookie-banner');
+        root.style.removeProperty('--cookie-banner-offset');
+        return;
+      }
+      var gap = window.innerHeight - banner.getBoundingClientRect().bottom;
+      root.style.setProperty('--cookie-banner-offset', Math.ceil(banner.offsetHeight + Math.max(gap, 0)) + 'px');
+      root.classList.add('has-cookie-banner');
+    }
+
+    if (window.ResizeObserver) new ResizeObserver(syncOffset).observe(banner);
+    window.addEventListener('resize', syncOffset);
+
+    // WCAG 2.4.11 Focus Not Obscured: browsers don't scroll a focused field
+    // that is already "in the viewport" but sits behind this fixed banner,
+    // so nudge the page until the field clears the banner's top edge.
+    document.addEventListener('focusin', function (event) {
+      var el = event.target;
+      if (banner.hidden || banner.contains(el) || !el.getBoundingClientRect) return;
+      var r = el.getBoundingClientRect();
+      var b = banner.getBoundingClientRect();
+      var overlapsX = r.right > b.left && r.left < b.right;
+      if (overlapsX && r.bottom > b.top) {
+        // 'instant': html has scroll-behavior: smooth, and focus must not lag.
+        window.scrollBy({ top: r.bottom - b.top + 16, behavior: 'instant' });
+      }
+    });
+
     if (!readCookieConsent()) banner.hidden = false;
+    syncOffset();
 
     var prefsPanel = banner.querySelector('[data-cookie-prefs]');
     var manageButton = banner.querySelector('[data-cookie-manage]');
@@ -614,6 +671,7 @@
 
     function closeBanner() {
       banner.hidden = true;
+      syncOffset();
     }
 
     if (manageButton && prefsPanel) {
@@ -654,6 +712,7 @@
         if (prefsPanel) prefsPanel.hidden = false;
         if (manageButton) manageButton.setAttribute('aria-expanded', 'true');
         banner.hidden = false;
+        syncOffset();
         banner.setAttribute('tabindex', '-1');
         banner.focus();
       });
@@ -761,6 +820,7 @@
     initPublicNav();
     initAppSidebar();
     initPortalUserMenu();
+    initTableScroll();
     initReferralCopy();
     initClientValidation();
     initSlotPickers();
