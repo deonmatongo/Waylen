@@ -1,4 +1,8 @@
 <%# PRD §5.2 — 45-minute sessions, online or in person. %>
+<%
+  var fieldErrors = typeof errors !== 'undefined' && errors ? errors : {};
+  var fieldValues = typeof values !== 'undefined' && values ? values : {};
+%>
 <section class="panel">
   <% if (counsellor) { %>
     <p class="panel__note">
@@ -11,11 +15,13 @@
 
     <div class="field">
       <label class="field__label" for="type">What would you like to discuss?</label>
-      <select class="field__select" id="type" name="type" required>
+      <select class="field__select" id="type" name="type" required
+              <%- fieldErrors.type ? 'aria-invalid="true" aria-describedby="type-error"' : '' %>>
         <% Object.entries(typeLabels).forEach(function (entry) { %>
-          <option value="<%= entry[0] %>"><%= entry[1] %></option>
+          <option value="<%= entry[0] %>" <%= fieldValues.type === entry[0] ? 'selected' : '' %>><%= entry[1] %></option>
         <% }) %>
       </select>
+      <% if (fieldErrors.type) { %><p class="field__error" id="type-error"><%= fieldErrors.type[0] %></p><% } %>
     </div>
 
     <fieldset class="field field--fieldset">
@@ -30,20 +36,20 @@
       </label>
     </fieldset>
 
-    <div class="field">
-      <label class="field__label" for="startsAt">Choose a slot</label>
-      <select class="field__select" id="startsAt" name="startsAt" required>
-        <option value="">Select a time</option>
-        <% slots.slice(0, 80).forEach(function (slot) { %>
-          <option value="<%= slot.toISOString() %>"><%= zoned.dateTime(slot) %></option>
-        <% }) %>
-      </select>
-      <p class="field__hint">Sessions are <%= durationMinutes %> minutes. Times are shown in <%= zoned.timeZone.replace(/_/g, ' ') %> time.</p>
-    </div>
+    <%- include('../../partials/slot-picker', {
+          slots: slots,
+          zoned: zoned,
+          durationMinutes: durationMinutes,
+          legend: 'Choose a date and time',
+          selected: fieldValues.startsAt,
+          error: fieldErrors.startsAt && fieldErrors.startsAt[0]
+        }) %>
 
     <div class="field">
       <label class="field__label" for="notes">Anything we should prepare? (optional)</label>
-      <textarea class="field__textarea" id="notes" name="notes" rows="4"></textarea>
+      <textarea class="field__textarea" id="notes" name="notes" rows="4"
+                <%- fieldErrors.notes ? 'aria-invalid="true" aria-describedby="notes-error"' : '' %>><%= fieldValues.notes || '' %></textarea>
+      <% if (fieldErrors.notes) { %><p class="field__error" id="notes-error"><%= fieldErrors.notes[0] %></p><% } %>
     </div>
 
     <button class="button button--primary" type="submit">Request appointment</button>

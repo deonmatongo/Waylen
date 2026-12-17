@@ -24,9 +24,17 @@
     <% if (next.format === 'ONLINE' && next.status === 'CONFIRMED' && !next.meetingUrl) { %>
       <p class="panel__note">Your meeting link is not ready yet. We will email it to you before the session.</p>
     <% } %>
-    <% if (next.meetingUrl) { %>
-      <a class="button button--primary button--small" href="<%= next.meetingUrl %>"
-         rel="noopener" target="_blank">Join meeting</a>
+    <% if (next.meetingUrl || next.canReschedule) { %>
+      <div class="event-list__actions">
+        <% if (next.meetingUrl) { %>
+          <a class="button button--primary button--small" href="<%= next.meetingUrl %>"
+             rel="noopener" target="_blank">Join meeting</a>
+        <% } %>
+        <% if (next.canReschedule) { %>
+          <a class="button button--secondary button--small"
+             href="/portal/appointments/<%= next.id %>/reschedule">Reschedule</a>
+        <% } %>
+      </div>
     <% } %>
   </section>
 <% } %>

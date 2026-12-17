@@ -283,6 +283,60 @@
     document.addEventListener('change', onEdit, true);
   }
 
+  /**
+   * Appointment slot picker (partials/slot-picker.ejs): reveals the "Date"
+   * select and shows one day's times at a time. The radios lose `required`
+   * while some days are hidden — a browser cannot focus a hidden invalid
+   * control and would block the submit silently — so the check is done here
+   * with a visible message instead.
+   */
+  function initSlotPickers() {
+    document.querySelectorAll('[data-slot-picker]').forEach(function (picker) {
+      var days = picker.querySelectorAll('[data-slot-day]');
+      var filter = picker.querySelector('[data-slot-day-filter]');
+      var select = picker.querySelector('[data-slot-day-select]');
+      var error = picker.querySelector('[data-slot-error]');
+      var form = picker.closest('form');
+      if (days.length < 2 || !filter || !select || !form) return;
+
+      var radios = picker.querySelectorAll('input[type="radio"]');
+      radios.forEach(function (radio) { radio.required = false; });
+      filter.hidden = false;
+
+      function show(key) {
+        days.forEach(function (day) { day.hidden = day.getAttribute('data-slot-day') !== key; });
+      }
+
+      var checked = picker.querySelector('input[type="radio"]:checked');
+      var initial = checked ? checked.closest('[data-slot-day]') : days[0];
+      select.value = initial.getAttribute('data-slot-day');
+      show(select.value);
+
+      select.addEventListener('change', function () { show(select.value); });
+
+      picker.addEventListener('change', function (event) {
+        if (event.target.name === 'startsAt' && error) {
+          error.hidden = true;
+          error.textContent = '';
+        }
+      });
+
+      form.addEventListener('submit', function (event) {
+        if (picker.querySelector('input[type="radio"]:checked')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (error) {
+          error.textContent = 'Please choose a date and a time for your appointment.';
+          error.hidden = false;
+        }
+        var firstVisible = Array.prototype.find.call(radios, function (radio) {
+          return !radio.closest('[data-slot-day]').hidden;
+        });
+        (firstVisible || select).focus();
+      });
+    });
+  }
+
   /** Fade+lift each top-level content block into view on first scroll past it. */
   function initScrollReveal() {
     var containers = document.querySelectorAll('.site__main, .app__main');
@@ -563,6 +617,7 @@
     initPortalUserMenu();
     initReferralCopy();
     initClientValidation();
+    initSlotPickers();
     initConfirmForms();
     initSubmitGuards();
     initAutoPrint();
