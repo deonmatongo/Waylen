@@ -119,8 +119,8 @@ export async function listPublishedOpportunities(filters: OpportunityFilters = {
     ...(filters.search
       ? {
           OR: [
-            { title: { contains: filters.search } },
-            { description: { contains: filters.search } },
+            { title: { contains: filters.search, mode: 'insensitive' as const } },
+            { description: { contains: filters.search, mode: 'insensitive' as const } },
           ],
         }
       : {}),
