@@ -22,8 +22,9 @@ describe('Flutterwave client meta round-trip', () => {
       currency: 'NGN',
       studentEmail: 's@example.test',
       studentName: 'S',
-    } as never);
-    const body = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as {
+    });
+    const init = (fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1];
+    const body = JSON.parse(init.body) as {
       meta: Record<string, string>;
     };
     expect(body.meta).toMatchObject({ invoiceId: 'inv_1' });
