@@ -182,32 +182,112 @@
   }
 
   /**
-   * Client-side size check on file inputs, so a student on a slow connection
-   * finds out before uploading rather than after. The server enforces the real
-   * limit regardless.
+   * Client-side upload size checks, so a student finds out before the
+   * upload rather than after. On Vercel a request body over 4.5 MB is
+   * rejected with a bare 413 before the app runs, losing the form; the
+   * server still enforces its own limits regardless.
+   *
+   * Applies to every form with a file input. The form's
+   * `data-max-total-bytes` (default 4 MB, headroom under 4.5 MB for the
+   * other fields) caps the combined size of all selected files;
+   * `data-max-file-bytes`, when present, caps each file. A failure blocks
+   * the submit, writes a .field__error linked to the input with
+   * aria-describedby, sets aria-invalid and focuses the input.
    */
-  function initUploadHints() {
-    var MAX_BYTES = 15 * 1024 * 1024;
+  function initUploadLimits() {
+    var DEFAULT_MAX_TOTAL = 4 * 1024 * 1024;
+    var uid = 0;
 
-    document.querySelectorAll('input[type="file"]').forEach(function (input) {
-      input.addEventListener('change', function () {
-        var file = input.files && input.files[0];
-        if (!file) return;
+    function mb(bytes) {
+      var value = bytes / 1024 / 1024;
+      return (value >= 10 || value === Math.round(value) ? Math.round(value) : value.toFixed(1)) + ' MB';
+    }
 
-        var existing = input.parentElement.querySelector('[data-upload-error]');
-        if (existing) existing.remove();
+    function readLimit(form, name, fallback) {
+      var raw = form.getAttribute(name);
+      var value = raw ? parseInt(raw, 10) : NaN;
+      return isFinite(value) && value > 0 ? value : fallback;
+    }
 
-        if (file.size > MAX_BYTES) {
-          var error = document.createElement('p');
-          error.className = 'field-error';
-          error.setAttribute('data-upload-error', '');
-          error.textContent =
-            'That file is ' +
-            (file.size / 1024 / 1024).toFixed(1) +
-            ' MB. The limit is 15 MB — please compress it and try again.';
-          input.parentElement.appendChild(error);
-          input.value = '';
+    function setError(input, text) {
+      var container = input.closest('.field') || input.parentElement;
+      var existing = container.querySelector('[data-upload-error]');
+      if (!text) {
+        if (existing) {
+          var ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (id) {
+            return id && id !== existing.id;
+          });
+          if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
+          else input.removeAttribute('aria-describedby');
+          existing.remove();
+          input.removeAttribute('aria-invalid');
         }
+        return;
+      }
+      if (!existing) {
+        existing = document.createElement('p');
+        existing.className = 'field__error';
+        existing.setAttribute('data-upload-error', '');
+        existing.id = (input.id || 'upload-' + ++uid) + '-size-error';
+        container.appendChild(existing);
+        var describedBy = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+        describedBy.push(existing.id);
+        input.setAttribute('aria-describedby', describedBy.join(' '));
+      }
+      existing.textContent = text;
+      input.setAttribute('aria-invalid', 'true');
+    }
+
+    /** Returns the first offending input, after updating every error message. */
+    function check(form) {
+      var inputs = form.querySelectorAll('input[type="file"]');
+      var maxTotal = readLimit(form, 'data-max-total-bytes', DEFAULT_MAX_TOTAL);
+      var maxFile = readLimit(form, 'data-max-file-bytes', 0);
+      var total = 0;
+      var count = 0;
+      var firstBad = null;
+
+      inputs.forEach(function (input) {
+        var tooBig = null;
+        Array.prototype.forEach.call(input.files || [], function (file) {
+          total += file.size;
+          count += 1;
+          if (maxFile && file.size > maxFile && !tooBig) tooBig = file;
+        });
+        if (tooBig) {
+          setError(input, tooBig.name + ' is ' + mb(tooBig.size) + '; the limit is ' + mb(maxFile) +
+            ' per file. Please compress it and try again.');
+          if (!firstBad) firstBad = input;
+        } else {
+          setError(input, '');
+        }
+      });
+
+      if (!firstBad && total > maxTotal) {
+        var target = Array.prototype.find.call(inputs, function (input) {
+          return input.files && input.files.length;
+        }) || inputs[0];
+        setError(target, (count > 1 ? 'These files add up to ' : 'This file is ') + mb(total) +
+          '; the most you can upload at once is ' + mb(maxTotal) + '.' +
+          (count > 1 ? ' Upload them in smaller groups.' : ' Please compress it and try again.'));
+        firstBad = target;
+      }
+      return firstBad;
+    }
+
+    document.querySelectorAll('form').forEach(function (form) {
+      if (!form.querySelector('input[type="file"]')) return;
+
+      form.addEventListener('change', function (event) {
+        if (event.target && event.target.type === 'file') check(form);
+      });
+
+      form.addEventListener('submit', function (event) {
+        var bad = check(form);
+        if (!bad) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        bad.focus();
       });
     });
   }
@@ -678,10 +758,10 @@
     initReferralCopy();
     initClientValidation();
     initSlotPickers();
+    initUploadLimits();
     initConfirmForms();
     initSubmitGuards();
     initAutoPrint();
-    initUploadHints();
     initFlashDismiss();
     initScrollReveal();
     initHeroVideo();

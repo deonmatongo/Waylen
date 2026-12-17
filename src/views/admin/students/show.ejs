@@ -66,7 +66,7 @@
         this is a multipart form, and the global CSRF check runs before
         multer parses the body, so it never sees a `_csrf` body field. %>
     <form class="form" method="post" action="/admin/students/<%= student.id %>/documents?_csrf=<%= encodeURIComponent(csrfToken) %>"
-          enctype="multipart/form-data">
+          enctype="multipart/form-data" data-max-total-bytes="4194304" data-max-file-bytes="4194304">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
       <div class="field">
@@ -94,7 +94,8 @@
       <div class="field">
         <label class="field__label" for="document">File</label>
         <input class="field__file" type="file" id="document" name="document" required
-               accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+               accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" aria-describedby="document-limit">
+        <p class="field__hint" id="document-limit">Up to 4&nbsp;MB per upload.</p>
       </div>
 
       <div class="field">
@@ -177,7 +178,7 @@
   <%# same student file as documents, not a separate concept for staff either. %>
   <form class="form form--inline" method="post"
         action="/admin/students/<%= student.id %>/contracts?_csrf=<%= encodeURIComponent(csrfToken) %>"
-        enctype="multipart/form-data">
+        enctype="multipart/form-data" data-max-total-bytes="4194304" data-max-file-bytes="4194304">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
     <div class="field">
@@ -189,7 +190,8 @@
     <div class="field">
       <label class="field__label" for="contractFile">File</label>
       <input class="field__file" type="file" id="contractFile" name="document" required
-             accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+             accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" aria-describedby="contractFile-limit">
+      <p class="field__hint" id="contractFile-limit">Up to 4&nbsp;MB per upload.</p>
     </div>
 
     <button class="button button--primary" type="submit">Upload &amp; notify student</button>

@@ -4,7 +4,7 @@
 <section class="panel">
   <h2 class="panel__title">Upload a document</h2>
   <p class="panel__note">
-    PDF, JPG, PNG or Word, up to 15&nbsp;MB. Your documents are encrypted and only
+    PDF, JPG, PNG or Word, up to 4&nbsp;MB. Your documents are encrypted and only
     visible to you and the Waylen team.
   </p>
 
@@ -12,7 +12,7 @@
       this is a multipart form, and the global CSRF check runs before
       multer parses the body, so it never sees a `_csrf` body field. %>
   <form class="form form--inline" method="post" action="/portal/documents?_csrf=<%= encodeURIComponent(csrfToken) %>"
-        enctype="multipart/form-data">
+        enctype="multipart/form-data" data-max-total-bytes="4194304" data-max-file-bytes="4194304">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
     <div class="field">
@@ -28,7 +28,8 @@
     <div class="field">
       <label class="field__label" for="document">File</label>
       <input class="field__file" type="file" id="document" name="document" required
-             accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx">
+             accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx" aria-describedby="document-limit">
+      <p class="field__hint" id="document-limit">Up to 4&nbsp;MB per upload. Larger files? Compress them or split them into smaller files first.</p>
     </div>
 
     <button class="button button--primary" type="submit">Upload</button>

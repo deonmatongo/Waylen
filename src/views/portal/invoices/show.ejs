@@ -79,7 +79,7 @@
         multer parses the body, so it never sees a `_csrf` body field. %>
     <form class="form form--inline" method="post"
           action="/portal/invoices/<%= invoice.id %>/proof-of-payment?_csrf=<%= encodeURIComponent(csrfToken) %>"
-          enctype="multipart/form-data">
+          enctype="multipart/form-data" data-max-total-bytes="4194304" data-max-file-bytes="4194304">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
       <div class="field">
@@ -106,7 +106,8 @@
       <div class="field">
         <label class="field__label" for="document">Receipt or confirmation</label>
         <input class="field__file" type="file" id="document" name="document" required
-               accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx">
+               accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx" aria-describedby="document-limit">
+        <p class="field__hint" id="document-limit">Up to 4&nbsp;MB per upload.</p>
       </div>
 
       <button class="button button--primary" type="submit">Submit for confirmation</button>
