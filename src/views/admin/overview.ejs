@@ -143,22 +143,22 @@
     <% if (!reviewQueue.length) { %>
       <p class="panel__note panel__note--positive">Nothing waiting. The queue is clear.</p>
     <% } else { %>
-      <table class="table">
+      <table class="table table--stacked">
         <thead>
           <tr><th scope="col">Student</th><th scope="col">Document</th><th scope="col">Waiting</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
         </thead>
         <tbody>
           <% reviewQueue.forEach(function (document) { %>
             <tr>
-              <td>
+              <td data-label="Student">
                 <a href="/admin/students/<%= document.studentProfile.id %>">
                   <%= document.studentProfile.user.fullName %>
                 </a>
                 <small class="table__hint"><%= document.studentProfile.reference %></small>
               </td>
-              <td><%= format.humaniseEnum(document.type) %></td>
-              <td><%= format.relativeTime(document.createdAt) %></td>
-              <td class="table__actions">
+              <td data-label="Document"><%= format.humaniseEnum(document.type) %></td>
+              <td data-label="Waiting"><%= format.relativeTime(document.createdAt) %></td>
+              <td data-label="Actions" class="table__actions">
                 <a class="link-button" href="/admin/documents/<%= document.id %>/view">Review</a>
               </td>
             </tr>

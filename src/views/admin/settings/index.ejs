@@ -7,13 +7,13 @@
     trees, so they cannot be toggled at runtime.
   </p>
 
-  <table class="table">
+  <table class="table table--stacked">
     <thead><tr><th scope="col">Feature</th><th scope="col">State</th></tr></thead>
     <tbody>
       <% Object.entries(featureFlags).forEach(function (entry) { %>
         <tr>
-          <td><%= format.humaniseEnum(entry[0].replace(/([A-Z])/g, '_$1').toUpperCase()) %></td>
-          <td>
+          <td data-label="Feature"><%= format.humaniseEnum(entry[0].replace(/([A-Z])/g, '_$1').toUpperCase()) %></td>
+          <td data-label="State">
             <span class="badge badge--<%= entry[1] ? 'positive' : 'neutral' %>">
               <%= entry[1] ? 'Enabled' : 'Disabled' %>
             </span>
