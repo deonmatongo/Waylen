@@ -10,18 +10,35 @@
   </button>
 
   <div class="app-topbar__actions">
-    <div class="app-topbar__user">
-      <span class="avatar" aria-hidden="true"><%= format.initials(currentUser.fullName) %></span>
-      <span class="app-topbar__name">
-        <%= currentUser.fullName %>
-        <small class="app-topbar__role"><%= format.humaniseEnum(currentUser.role) %></small>
-      </span>
-    </div>
+    <%# Same account disclosure as partials/portal-topbar.ejs, driven by the
+        same code (public/js/app.js initPortalUserMenu, keyed on the id and
+        data attribute below): a button with aria-expanded, closed by Escape
+        (focus returns to the button), an outside click, or tabbing out.
+        Plain links/buttons, not role="menu" — see the note in portal-topbar. %>
+    <div class="app-topbar__user" id="app-topbar-user">
+      <button class="app-topbar__user-trigger" type="button" data-user-menu-trigger
+              aria-expanded="false" aria-controls="app-topbar-user-menu">
+        <span class="avatar" aria-hidden="true"><%= format.initials(currentUser.fullName) %></span>
+        <span class="app-topbar__name">
+          <%= currentUser.fullName %>
+          <small class="app-topbar__role"><%= format.humaniseEnum(currentUser.role) %></small>
+        </span>
+        <span class="visually-hidden">Account menu</span>
+        <svg class="app-topbar__user-chevron" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
 
-    <a class="button button--ghost button--small" href="/account/password">Change password</a>
-    <form method="post" action="/logout" class="app-topbar__logout">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <button class="button button--ghost button--small" type="submit">Sign out</button>
-    </form>
+      <div class="app-topbar__user-menu" id="app-topbar-user-menu">
+        <p class="app-topbar__user-menu-head">
+          <%= currentUser.fullName %>
+          <small><%= currentUser.email %></small>
+        </p>
+        <a class="app-topbar__user-menu-link" href="/account/password">Change password</a>
+        <a class="app-topbar__user-menu-link" href="/account/security">Two-factor authentication</a>
+        <form method="post" action="/logout">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="app-topbar__user-menu-link app-topbar__user-menu-link--signout" type="submit">Sign out</button>
+        </form>
+      </div>
+    </div>
   </div>
 </header>

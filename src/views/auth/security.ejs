@@ -40,13 +40,12 @@
     </p>
     <% if (setup) { %>
       <% if (setup.qrSvg) { %>
-        <div class="qr" role="img" aria-label="QR code for your authenticator app"
-             style="width: 220px; max-width: 100%; background: #fff; padding: 4px;"><%- setup.qrSvg %></div>
+        <div class="qr" role="img" aria-label="QR code for your authenticator app"><%- setup.qrSvg %></div>
         <p class="panel__note">Scan this code with your authenticator app, or enter the key manually.</p>
       <% } %>
       <p>Setup key: <code><%= setup.secret %></code></p>
       <p>Or open this link on a device with an authenticator app:<br>
-        <code style="word-break: break-all;"><%= setup.uri %></code></p>
+        <code class="u-break-all"><%= setup.uri %></code></p>
     <% } %>
 
     <form class="form" method="post" action="/account/security" novalidate>

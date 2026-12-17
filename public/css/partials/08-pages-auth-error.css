@@ -1,0 +1,146 @@
+/* ── Auth pages ─────────────────────────────────────────────────────────── */
+
+.auth {
+  min-height: 100vh;
+  display: grid;
+}
+
+.auth__panel {
+  padding: var(--sp-6) var(--sp-4);
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+  align-self: center;
+}
+
+.auth__brand {
+  display: inline-block;
+  margin-bottom: var(--sp-6);
+}
+
+.auth__title {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  color: var(--brand-navy);
+  letter-spacing: -0.02em;
+  margin-bottom: var(--sp-2);
+}
+
+.auth__lede {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  margin-bottom: var(--sp-5);
+}
+
+.auth__links {
+  margin-top: var(--sp-4);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.auth__aside {
+  display: none;
+  padding: var(--sp-8);
+  background: var(--brand-navy);
+  color: var(--white);
+  place-content: center;
+  position: relative;
+  overflow: hidden;
+  border-left: 4px solid var(--brand-blue);
+}
+
+.auth__aside::before {
+  content: '';
+  position: absolute;
+  top: -80px;
+  right: -80px;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--rgb-blue-600), 0.12) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.auth__aside::after {
+  content: '';
+  position: absolute;
+  bottom: -60px;
+  left: -60px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--rgb-blue-600), 0.08) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.auth__quote {
+  margin: 0;
+  position: relative;
+  z-index: 1;
+  max-width: 40ch;
+  font-size: var(--text-xl);
+  font-style: italic;
+  line-height: 1.55;
+  color: rgba(var(--rgb-white), 0.88);
+}
+
+.auth__quote::before {
+  content: '\201C';
+  display: block;
+  font-size: 3.5rem;
+  font-weight: 800;
+  color: var(--brand-blue);
+  line-height: 1;
+  margin-bottom: var(--sp-2);
+  font-style: normal;
+  opacity: 0.6;
+}
+
+@media (min-width: 1024px) {
+  .auth {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .auth__panel {
+    padding: var(--sp-8) var(--sp-7);
+    max-width: 520px;
+    margin: 0;
+    justify-self: end;
+  }
+
+  .auth__aside {
+    display: grid;
+  }
+}
+
+/* ── Error pages ────────────────────────────────────────────────────────── */
+
+.error-page__code {
+  font-size: var(--text-4xl);
+  font-weight: 900;
+  color: var(--brand-navy);
+  opacity: 0.1;
+  line-height: 1;
+  margin-bottom: var(--sp-3);
+}
+
+.error-page__stack {
+  margin-top: var(--sp-6);
+  padding: var(--sp-4);
+  background-color: var(--ink-900);
+  color: var(--text-on-dark-muted);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+/* 2FA setup QR code (views/auth/security.ejs). White quiet zone so scanners
+   read it on any surface. */
+.qr {
+  width: 220px;
+  max-width: 100%;
+  background: var(--white);
+  padding: 4px;
+}
+

@@ -1,0 +1,68 @@
+<%#
+  Shared email layout. Every template in views/emails starts with an
+  unescaped `await include('partials/layout', { part: 'open' })`, then its
+  content (paragraphs, partials/button), then the same include with
+  part: 'close'. Only these partials' trusted markup is output unescaped;
+  every dynamic value inside them uses the escaping tag.
+
+  Table-based with inline styles: the only markup that renders consistently
+  across Gmail, Outlook and Apple Mail. Brand navy #142243 = --brand-navy on
+  the site. mail.service renders with { async: true }, hence `await include`.
+
+  Reads appName, appUrl, currentYear (always set by mail.service) and, when
+  given, `showPreferences` (default true; false for staff / pre-account mail)
+  and `companyAddress` (the address line is omitted when it is missing).
+%>
+<%
+  var emailBase = String(typeof appUrl !== 'undefined' && appUrl ? appUrl : '').replace(/\/+$/, '');
+  var emailShowPrefs = typeof showPreferences === 'undefined' || showPreferences !== false;
+  var emailAddress = typeof companyAddress !== 'undefined' && companyAddress ? String(companyAddress) : '';
+%>
+<% if (part === 'open') { %>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+       style="background-color:#f3f5fb;padding:32px 12px;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+  <tr>
+    <td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"
+             style="width:560px;max-width:100%;background-color:#ffffff;border-radius:12px;overflow:hidden;border-top:4px solid #142243;">
+
+        <tr>
+          <td style="padding:24px 32px 18px;border-bottom:1px solid #e8eaee;">
+            <a href="<%= emailBase %>/" style="text-decoration:none;color:#142243;">
+              <img src="<%= emailBase %>/img/brand/logo.png" width="120" height="42" alt="<%= appName %>"
+                   style="display:block;width:120px;height:auto;border:0;outline:none;text-decoration:none;color:#142243;font-size:20px;font-weight:700;">
+            </a>
+          </td>
+        </tr>
+
+        <tr>
+          <td style="padding:28px 32px;color:#22314d;font-size:15px;line-height:1.6;">
+<% } else { %>
+          </td>
+        </tr>
+
+        <tr>
+          <td style="padding:20px 32px 28px;border-top:1px solid #e8eaee;color:#6b7688;font-size:12px;line-height:1.6;">
+            <p style="margin:0 0 6px;">
+              &copy; <%= currentYear %> <%= appName %>. A trusted guide for people building international lives.
+            </p>
+            <p style="margin:0 0 6px;">
+              <a href="<%= emailBase %>/" style="color:#6b7688;">waylen.com</a>
+              &nbsp;·&nbsp;
+              <a href="<%= emailBase %>/privacy-policy" style="color:#6b7688;">Privacy policy</a>
+              <% if (emailShowPrefs) { %>
+              &nbsp;·&nbsp;
+              <a href="<%= emailBase %>/portal/settings" style="color:#6b7688;">Account settings</a>
+              <% } %>
+            </p>
+            <% if (emailAddress) { %>
+            <p style="margin:0;"><%= appName %> · <%= emailAddress %></p>
+            <% } %>
+          </td>
+        </tr>
+
+      </table>
+    </td>
+  </tr>
+</table>
+<% } %>
