@@ -74,6 +74,9 @@ const schema = z.object({
   MAIL_PASSWORD: z.string().optional(),
   MAIL_FROM_NAME: z.string().default('Waylen'),
   MAIL_FROM_ADDRESS: z.string().email(),
+  // Postal address in every email footer (one line), e.g.
+  // "Waylen Sp. z o.o., ul. Example 1, 00-001 Warsaw, Poland". Optional.
+  COMPANY_ADDRESS: z.string().trim().max(300).optional(),
 
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),

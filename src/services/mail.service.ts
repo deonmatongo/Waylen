@@ -115,6 +115,7 @@ export const mailService = {
         appName: env.APP_NAME,
         appUrl: env.APP_URL,
         currentYear: new Date().getFullYear(),
+        companyAddress: env.COMPANY_ADDRESS ?? '',
         subject: options.subject,
         ...options.data,
       },
