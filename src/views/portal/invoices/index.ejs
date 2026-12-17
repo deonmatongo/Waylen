@@ -9,6 +9,26 @@
       <p>
         <% results.outstanding.forEach(function (o, i) { %><%= i ? ' + ' : '' %><strong><%= format.formatMoney(o.amountMinor, o.currency) %></strong><% }) %>
       </p>
+      <%
+        // Next due date: only computed when every invoice is on this page —
+        // the balance query does not carry due dates, so a paginated list
+        // could otherwise show a later date than the real next one.
+        var nextDue = null;
+        if (results.totalPages === 1) {
+          invoices.forEach(function (inv) {
+            if (['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(inv.status) && inv.dueAt && inv.totalMinor > inv.paidMinor) {
+              if (!nextDue || inv.dueAt < nextDue.dueAt) nextDue = inv;
+            }
+          });
+        }
+      %>
+      <% if (nextDue) { %>
+        <p class="panel__note">
+          Next payment due: <strong><%= format.formatDate(nextDue.dueAt) %></strong>
+          — <%= format.formatMoney(nextDue.totalMinor - nextDue.paidMinor, nextDue.currency) %>
+          on <a href="/portal/invoices/<%= nextDue.id %>"><%= nextDue.number %></a>
+        </p>
+      <% } %>
       <% if (results.overdueCount > 0) { %>
         <p class="panel__note">
           <%= results.overdueCount %> overdue invoice<%= results.overdueCount === 1 ? '' : 's' %> — please arrange payment.
@@ -38,7 +58,22 @@
             <td><%- include('_status-badge', { invoice: invoice }) %></td>
             <td><%= format.formatDate(invoice.dueAt) %></td>
             <td class="table__actions">
-              <a class="link-button" href="/portal/invoices/<%= invoice.id %>">View</a>
+              <% if (balanceMinor > 0) { %>
+                <form method="post" action="/portal/invoices/<%= invoice.id %>/pay?_csrf=<%= encodeURIComponent(csrfToken) %>" class="inline-form">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button class="button button--primary button--small" type="submit">
+                    Pay now<span class="visually-hidden"> <%= invoice.number %></span>
+                  </button>
+                </form>
+              <% } %>
+              <% if (invoice.payments && invoice.payments.some(function (p) { return p.status === 'SUCCEEDED'; })) { %>
+                <a class="link-button" href="/portal/invoices/<%= invoice.id %>/receipt" target="_blank" rel="noopener">
+                  Receipt<span class="visually-hidden"> for <%= invoice.number %> (opens in a new tab)</span>
+                </a>
+              <% } %>
+              <a class="link-button" href="/portal/invoices/<%= invoice.id %>">
+                View<span class="visually-hidden"> <%= invoice.number %></span>
+              </a>
             </td>
           </tr>
         <% }) %>
