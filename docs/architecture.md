@@ -272,15 +272,24 @@ hours, which needs the Pro plan). The in-process `setInterval` scheduler in
 instances, so add an advisory lock before scaling a long-lived deployment
 out.
 
-Sweeps use `src/jobs/batch.ts`: batches of 100, refetched until the backlog
-is empty (excluding ids already attempted), 5 at a time, no new item started
-after a **12s** budget, and each item abandoned after **8s**, which releases
-its claim so the next run retries. Worst case is about 23s, inside the 30s
-limit (`MAX_RUN_MS` is asserted in tests). A send that completes after its
-timeout re-stamps the row, so the failure mode is a duplicate reminder, not a
-lost one. The overdue-invoices cron also expires abandoned checkouts and
-reconciles refunded invoice balances when time remains
-(`src/jobs/billing.job.ts`).
+The reminder sweeps (appointment and webinar reminders, overdue invoices)
+use `runSweep` in `src/jobs/batch.ts`. It fetches batches of 100 and keeps
+fetching until the backlog is empty, skipping ids already attempted. It runs
+5 items at a time, starts no new item after a **12s** budget, and abandons
+each item after **8s**. Worst case is about 23s, inside the 30s limit
+(`MAX_RUN_MS` is asserted in tests). For appointment and webinar reminders,
+a timeout releases the item's claim so the next run retries it. Overdue
+invoices do not release the claim: a timed-out invoice is reminded again
+after the 3-day interval (`src/jobs/billing.job.ts:38-40`). A send that
+completes after its timeout re-stamps the row, so the failure mode is a
+duplicate reminder, not a lost one. When time remains, the overdue-invoices
+cron also expires abandoned checkouts and reconciles refunded invoice
+balances.
+
+Notification retry is different. `notificationService.retryFailed` makes a
+single query and handles at most 50 due emails per run through `runBatch`,
+with the same concurrency and time limits. It does not refetch, and
+`/cron/notification-retry` returns only `{ ok, sent, failed }`.
 
 ### Other serverless behaviour
 

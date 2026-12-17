@@ -93,18 +93,35 @@ The full pre-deploy checklist is section 0 below.
 - **Plan.** `vercel.json` schedules `/cron/notification-retry` every 6 hours.
   The Hobby plan only allows crons that run at most once a day and rejects
   the deployment otherwise, so **Vercel Pro is required**.
-- **Function limit.** One function (`api/index.js`), `maxDuration: 30`s. Cron
-  sweeps (appointment/webinar reminders, overdue invoices, notification
-  retry) use `src/jobs/batch.ts`: they fetch 100 rows at a time and keep
-  fetching further batches until nothing is left, send 5 at a time, stop
-  **starting** new items after a 12s budget, and abandon any single item
-  after 8s (its claim is released so the next run retries it). Worst case
-  is about 23s including the Sentry flush. Anything left over stays
-  unclaimed for the next run; the cron response JSON reports `succeeded`,
-  `failed`, `skipped`, `deferred` and `timedOut`. A run that regularly
-  reports `timedOut: true` means the backlog is growing: run the cron more
-  often. A send that finishes after its timeout can produce a duplicate
-  reminder, never a lost one.
+- **Function limit.** One function (`api/index.js`), `maxDuration: 30`s.
+  - **Reminder sweeps** (appointment and webinar reminders, overdue
+    invoices) use `runSweep` (`src/jobs/batch.ts`). They fetch 100 rows at a
+    time and keep fetching more batches until nothing is left. They send 5
+    at a time, stop **starting** new items after a 12s budget, and abandon
+    any single item after 8s. Worst case is about 23s, including the Sentry
+    flush. For appointment and webinar reminders, a timed-out item's claim
+    is released, so the next run retries it. **Overdue invoices are the
+    exception**: a timed-out invoice keeps its claim and is reminded again
+    after the 3-day interval (`src/jobs/billing.job.ts:38-40`). Items a run
+    never reaches stay unclaimed for the next run. These crons return
+    `succeeded`, `failed`, `skipped`, `deferred` and `timedOut` (the
+    overdue cron returns `disabled` when `FEATURE_PAYMENTS` is off). A run
+    that regularly reports `timedOut: true` means the backlog is growing:
+    run the cron more often. A send that finishes after its timeout can
+    produce a duplicate reminder, never a lost one.
+  - **Notification retry** (`/cron/notification-retry`, every 6 hours) does
+    not refetch. `notificationService.retryFailed`
+    (`src/services/notification.service.ts:114`) makes one query. It
+    retries at most 50 failed emails per run that are due, using the same
+    5-at-a-time, 12s and 8s limits (`runBatch`). It only picks up emails
+    created in the last 24 hours, at most 3 attempts each, at least 15
+    minutes apart. It returns only `{ ok, sent, failed }`, with no
+    `timedOut` or `deferred`. **What to watch:** a `failed` count that stays
+    above 0, `sent` at 50 on every run (more failures are waiting than one
+    run clears, and anything older than 24 hours is never retried), the log
+    line `Notification email retry failed`, and `notifications` rows whose
+    `"failureReason"` starts with `Permanently failed after`. Any of these
+    usually means SMTP is misconfigured or down.
 - **Uploads.** Vercel rejects request bodies over 4.5 MB with a bare 413
   before the app sees them. `MAX_UPLOAD_SIZE_MB` defaults to 4, and on
   Vercel larger values are clamped to 4 with a boot warning. Files over the
