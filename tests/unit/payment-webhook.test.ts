@@ -405,8 +405,35 @@ describe('payment gateway webhooks', () => {
         providerReference: 'wyl_fw_1',
         outcome: 'SUCCEEDED',
         gatewayReported: { amountMinor: 5_000, currency: 'UGX' },
+        invoiceIdHint: undefined,
       });
       expect(verifyFlutterwaveTransaction).toHaveBeenCalledWith(99);
+    });
+
+    it('passes the invoice id from meta so an orphaned payment can alert admins', async () => {
+      const { flutterwave } = await import('../../src/controllers/webhooks/payment.controller.js');
+      const payload = (metaData: unknown) =>
+        Buffer.from(
+          JSON.stringify({
+            event: 'charge.completed',
+            data: { id: 7, tx_ref: 'wyl_fw_9', status: 'successful' },
+            meta_data: metaData,
+          }),
+        );
+
+      // Verify response carries it.
+      verifyFlutterwaveTransaction.mockResolvedValue({
+        status: 'successful', txRef: 'wyl_fw_9', amountMinor: 1, currency: 'NGN', invoiceId: 'inv_verify',
+      });
+      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, payload({ invoiceId: 'inv_body' })), asResponse(mockRes()));
+      expect(applyGatewayPaymentOutcome).toHaveBeenLastCalledWith(expect.objectContaining({ invoiceIdHint: 'inv_verify' }));
+
+      // Falls back to the webhook body's meta_data.
+      verifyFlutterwaveTransaction.mockResolvedValue({
+        status: 'successful', txRef: 'wyl_fw_9', amountMinor: 1, currency: 'NGN',
+      });
+      await flutterwave(mockReq({ 'verif-hash': FLUTTERWAVE_SECRET_KEY }, payload({ invoiceId: 'inv_body' })), asResponse(mockRes()));
+      expect(applyGatewayPaymentOutcome).toHaveBeenLastCalledWith(expect.objectContaining({ invoiceIdHint: 'inv_body' }));
     });
 
     it('answers 503 and does not settle when Flutterwave verify fails', async () => {

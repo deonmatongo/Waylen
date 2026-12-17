@@ -263,7 +263,11 @@ export async function flutterwave(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  let event: { event: string; data?: { id?: number | string; tx_ref?: string; status?: string } };
+  let event: {
+    event: string;
+    data?: { id?: number | string; tx_ref?: string; status?: string; meta?: unknown };
+    meta_data?: unknown;
+  };
   try {
     event = JSON.parse((req.body as Buffer).toString('utf8')) as typeof event;
   } catch {
@@ -293,6 +297,10 @@ export async function flutterwave(req: Request, res: Response): Promise<void> {
       providerReference: txRef,
       outcome: 'SUCCEEDED',
       gatewayReported: { amountMinor: verified.amountMinor, currency: verified.currency },
+      // The checkout `meta`, preferably as Flutterwave's verify API returned
+      // it; the webhook body carries it as top-level `meta_data`.
+      invoiceIdHint:
+        verified.invoiceId ?? metadataInvoiceId(event.meta_data) ?? metadataInvoiceId(event.data?.meta),
     });
   } else if (event.data?.status === 'failed' && txRef) {
     await billingService.applyGatewayPaymentOutcome({
