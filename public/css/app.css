@@ -1559,10 +1559,44 @@ hr.rule {
 }
 
 .flash {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-sm);
   border-left: 3px solid;
   font-size: var(--text-sm);
+}
+
+.flash__message {
+  margin: 0;
+}
+
+.flash__dismiss {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-xl);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.flash__dismiss:hover {
+  background-color: var(--white);
+}
+
+.auth__main:focus {
+  outline: none;
 }
 
 .flash--success {

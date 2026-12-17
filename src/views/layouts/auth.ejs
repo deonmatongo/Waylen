@@ -11,13 +11,17 @@
   <link rel="stylesheet" href="<%= typeof isProduction !== 'undefined' && isProduction ? '/css/app.min.css' : '/css/app.css' %>">
 </head>
 <body class="auth">
+  <a class="skip-link" href="#main">Skip to content</a>
+
   <div class="auth__panel">
     <a class="auth__brand" href="/">
       <img src="/img/brand/logo.png" alt="<%= appName %>" width="91" height="32">
     </a>
 
-    <%- include('../partials/flash') %>
-    <%- body %>
+    <main id="main" class="auth__main" tabindex="-1">
+      <%- include('../partials/flash') %>
+      <%- body %>
+    </main>
   </div>
 
   <%# The right-hand panel carries the trust signals from PRD §2.8 — a sign-in %>

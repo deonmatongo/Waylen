@@ -181,22 +181,32 @@
     });
   }
 
-  /** Dismisses flash messages after a while so they do not linger. */
+  /**
+   * Flash messages stay until dismissed — a timed fade (the old 6s) is too
+   * quick for some readers (WCAG 2.2.1). The dismiss button is hidden in the
+   * markup so it only appears when this script can make it work.
+   */
   function initFlashDismiss() {
-    var messages = document.querySelectorAll('.flash');
-    if (!messages.length) return;
-
-    window.setTimeout(function () {
-      messages.forEach(function (message) {
-        // Errors stay put — the user may still need to read them.
-        if (message.classList.contains('flash--error')) return;
-        message.style.transition = 'opacity 300ms';
-        message.style.opacity = '0';
-        window.setTimeout(function () {
-          message.remove();
-        }, 300);
+    document.querySelectorAll('[data-flash-dismiss]').forEach(function (button) {
+      button.hidden = false;
+      button.addEventListener('click', function () {
+        var message = button.closest('.flash');
+        if (!message) return;
+        var stack = message.parentElement;
+        message.remove();
+        var nextButton = stack && stack.querySelector('[data-flash-dismiss]');
+        if (nextButton) {
+          nextButton.focus();
+          return;
+        }
+        if (stack && !stack.children.length) stack.remove();
+        var main = document.getElementById('main');
+        if (main) {
+          if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+          main.focus();
+        }
       });
-    }, 6000);
+    });
   }
 
   /**
