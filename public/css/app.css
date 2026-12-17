@@ -16,6 +16,7 @@
    Conventions: BEM class names, mobile-first media queries.
    ══════════════════════════════════════════════════════════════════════════ */
 
+@import url('partials/00-fonts.css');
 @import url('partials/01-tokens.css');
 @import url('partials/02-base.css');
 @import url('partials/03-layout.css');

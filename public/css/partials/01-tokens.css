@@ -164,22 +164,46 @@
   --rgb-white: 255, 255, 255;
   --rgb-black: 0, 0, 0;
 
-  /* Verdana throughout the site (client request) — a system font, so no
-     @font-face is needed; Geneva/sans-serif cover platforms without it. */
-  --font-sans: Verdana, Geneva, sans-serif;
-  --font-display: Verdana, Geneva, sans-serif;
-  --font-accent: Verdana, Geneva, sans-serif;
-  --font-hero: Verdana, Geneva, sans-serif;
+  /* ── Typography ──────────────────────────────────────────────────────
+     BRAND SIGN-OFF PENDING. Plus Jakarta Sans for display and text
+     (self-hosted, see 00-fonts.css), replacing Verdana. One family keeps
+     the payload to a single ~27 KB variable file; its open, geometric
+     forms read modern and approachable for students yet stay crisp in
+     dense admin tables, and the existing bold, tightly tracked headings
+     carry over without retuning. Display vs text is carried by weight and
+     tracking, not by a second family. */
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
+  --font-display: var(--font-sans);
+  --font-accent: var(--font-sans);
+  --font-hero: var(--font-display);
   --font-mono: 'SF Mono', ui-monospace, SFMono-Regular, 'Menlo', 'Consolas', monospace;
 
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-base: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
-  --text-3xl: 2.25rem;
-  --text-4xl: 3rem;
+  /* Type scale (rem, 16px root). Roughly a 1.25 ratio from base upwards;
+     use these rather than raw sizes. --text-display is the fluid hero. */
+  --text-xs: 0.75rem; /* 12px — captions, badges, eyebrow labels */
+  --text-sm: 0.875rem; /* 14px — UI text, tables, form controls */
+  --text-base: 1rem; /* 16px — body copy */
+  --text-lg: 1.125rem; /* 18px — lede, card titles */
+  --text-xl: 1.375rem; /* 22px — h4 / panel headings */
+  --text-2xl: 1.75rem; /* 28px — h3 / section titles in the app */
+  --text-3xl: 2.25rem; /* 36px — h2 / marketing section titles */
+  --text-4xl: 3rem; /* 48px — h1 */
+  --text-display: clamp(1.875rem, 3.75vw, 3rem); /* hero title */
+
+  --leading-tight: 1.08; /* display */
+  --leading-heading: 1.2;
+  --leading-body: 1.6;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+
+  --tracking-display: -0.03em;
+  --tracking-heading: -0.02em;
+  --tracking-caps: 0.15em; /* uppercase eyebrows */
 
   /* Spacing — 4px base */
   --sp-1: 0.25rem;

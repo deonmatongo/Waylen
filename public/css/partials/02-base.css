@@ -25,7 +25,7 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   font-size: var(--text-base);
-  line-height: 1.6;
+  line-height: var(--leading-body);
   color: var(--text);
   background-color: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -42,9 +42,9 @@ h4 {
   margin: 0;
   font-family: var(--font-display);
   color: var(--text-strong);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  font-weight: 700;
+  line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-heading);
+  font-weight: var(--weight-bold);
   font-feature-settings: 'kern' 1, 'liga' 1, 'ss01' 1;
 }
 
