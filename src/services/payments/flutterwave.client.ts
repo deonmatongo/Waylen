@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
 import { ServiceUnavailableError } from '../../utils/errors.js';
 import { majorToMinor, minorToMajor } from './currency.js';
+import { RefundOutcomeUnknownError } from './types.js';
 import type { CheckoutSession, CheckoutSessionInput, RefundInput, RefundResult } from './types.js';
 
 const FLUTTERWAVE_BASE = 'https://api.flutterwave.com/v3';
@@ -161,16 +162,26 @@ export async function refundFlutterwavePayment(input: RefundInput): Promise<Refu
       throw new ServiceUnavailableError('Flutterwave has no transaction for that reference.');
     }
 
-    const response = await fetch(`${FLUTTERWAVE_BASE}/transactions/${found.data.id}/refund`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ amount: minorToMajor(input.amountMinor, input.currency) }),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      throw new ServiceUnavailableError(`Flutterwave refund failed (${response.status}).`);
+    // From here on a network error, timeout, 5xx or unreadable body leaves it
+    // unknown whether Flutterwave refunded; only a 4xx is a definite refusal.
+    try {
+      const response = await fetch(`${FLUTTERWAVE_BASE}/transactions/${found.data.id}/refund`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ amount: minorToMajor(input.amountMinor, input.currency) }),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (response.status >= 500) {
+        throw new RefundOutcomeUnknownError(`Flutterwave refund failed (${response.status}) — outcome unknown.`);
+      }
+      if (!response.ok) {
+        throw new ServiceUnavailableError(`Flutterwave refund failed (${response.status}).`);
+      }
+      refundJson = (await response.json()) as typeof refundJson;
+    } catch (err) {
+      if (err instanceof ServiceUnavailableError) throw err;
+      throw new RefundOutcomeUnknownError('Flutterwave refund request failed with an unknown outcome.');
     }
-    refundJson = (await response.json()) as typeof refundJson;
   } catch (err) {
     if (err instanceof ServiceUnavailableError) throw err;
     throw new ServiceUnavailableError('Flutterwave refund request failed.');

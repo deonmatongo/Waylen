@@ -4,7 +4,8 @@
 import type { Request, Response } from 'express';
 import { billingService } from '../../services/billing.service.js';
 import { storageService } from '../../services/storage.service.js';
-import { createCheckoutSession } from '../../services/payments/gateway.service.js';
+import { cancelCheckoutSession, createCheckoutSession } from '../../services/payments/gateway.service.js';
+import { logger } from '../../config/logger.js';
 import { findStudentByUserId } from '../../models/student.model.js';
 import { submitProofOfPaymentSchema } from '../../validators/billing.validator.js';
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
@@ -131,14 +132,25 @@ export async function startPayment(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    await billingService.createPendingGatewayPayment({
-      invoiceId: invoice.id,
-      method: session.method,
-      provider: session.provider,
-      providerReference: session.providerReference,
-      amountMinor: outstandingMinor,
-      currency: invoice.currency,
-    });
+    try {
+      await billingService.createPendingGatewayPayment({
+        invoiceId: invoice.id,
+        method: session.method,
+        provider: session.provider,
+        providerReference: session.providerReference,
+        amountMinor: outstandingMinor,
+        currency: invoice.currency,
+      });
+    } catch (err) {
+      // The session exists but the books would not recognise a payment on
+      // it — close it before the student can pay it.
+      const cancelled = await cancelCheckoutSession(session);
+      logger.error(
+        { err, invoiceId: invoice.id, providerReference: session.providerReference, cancelled },
+        'Could not record a gateway checkout — session cancelled where the gateway allows it',
+      );
+      throw err;
+    }
     checkoutUrl = session.checkoutUrl;
   } finally {
     // The PENDING Payment row now guards the invoice for the rest of the

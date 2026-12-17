@@ -124,11 +124,18 @@ vi.mock('../../src/config/database.js', () => {
     },
     invoice: {
       // Only reached by syncInsuranceForInvoice — no insurance line items.
-      findUnique: vi.fn(() => Promise.resolve({ description: null, studentProfileId: 'sp1', lineItems: [] })),
-      findUniqueOrThrow: vi.fn(() => Promise.resolve({ ...db.invoice })),
-      findMany: vi.fn(({ where }: { where: { status: { in: string[] } } }) =>
+      // syncInsuranceForInvoice (no insurance line items) and the orphan-payment lookup.
+      findUnique: vi.fn(({ where }: { where: { id: string } }) =>
         Promise.resolve(
-          where.status.in.includes(db.invoice.status) && db.payments.some((p) => p.refundedMinor > 0)
+          where.id === db.invoice.id
+            ? { ...db.invoice, description: null, studentProfileId: 'sp1', lineItems: [] }
+            : null,
+        ),
+      ),
+      findUniqueOrThrow: vi.fn(() => Promise.resolve({ ...db.invoice })),
+      findMany: vi.fn(({ where }: { where: { status: { in: string[] }; payments: { some: Row } } }) =>
+        Promise.resolve(
+          where.status.in.includes(db.invoice.status) && db.payments.some((p) => matches(p, where.payments.some))
             ? [{ id: db.invoice.id }]
             : [],
         ),
@@ -160,6 +167,7 @@ vi.mock('../../src/config/database.js', () => {
           _sum: {
             amountMinor: rows.reduce((s, r) => s + r.amountMinor, 0),
             refundedMinor: rows.reduce((s, r) => s + r.refundedMinor, 0),
+            chargebackMinor: rows.reduce((s, r) => s + r.chargebackMinor, 0),
           },
         });
       }),
@@ -173,6 +181,8 @@ vi.mock('../../src/config/database.js', () => {
 });
 
 const { billingService, deriveInvoiceStatus } = await import('../../src/services/billing.service.js');
+const { RefundOutcomeUnknownError } = await import('../../src/services/payments/types.js');
+const { ServiceUnavailableError } = await import('../../src/utils/errors.js');
 
 function payment(overrides: Partial<FakePayment> = {}): FakePayment {
   return {
@@ -379,13 +389,14 @@ describe('billingService.applyGatewayDispute (charge.dispute.*)', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('lost: books the chargeback like a refund, exactly once', async () => {
+  it('lost in full: reverses the payment but the invoice is owed and payable again (SENT), exactly once', async () => {
     await billingService.applyGatewayDispute(dispute('needs_response'));
     const lost = await billingService.applyGatewayDispute(dispute('lost'));
 
-    expect(lost).toMatchObject({ applied: true, chargebackMinor: 50_000, invoiceStatus: 'REFUNDED' });
+    expect(lost).toMatchObject({ applied: true, chargebackMinor: 50_000, invoiceStatus: 'SENT' });
     expect(p1()).toMatchObject({ status: 'REFUNDED', refundedMinor: 50_000, chargebackMinor: 50_000, disputeStatus: 'lost' });
-    expect(db.invoice).toMatchObject({ paidMinor: 0, status: 'REFUNDED' });
+    // Not REFUNDED: that state is not payable and markOverdue skips it.
+    expect(db.invoice).toMatchObject({ paidMinor: 0, status: 'SENT', paidAt: null });
 
     // Replay of `closed` and a late `created` must not apply again.
     expect((await billingService.applyGatewayDispute(dispute('lost'))).applied).toBe(false);
@@ -407,6 +418,27 @@ describe('billingService.applyGatewayDispute (charge.dispute.*)', () => {
     expect(p1().refundedMinor).toBe(50_000);
   });
 
+  it('lost in full on a past-due invoice: OVERDUE, so collection continues', async () => {
+    db.invoice.dueAt = new Date('2020-01-01');
+    await billingService.applyGatewayDispute(dispute('lost'));
+    expect(db.invoice).toMatchObject({ paidMinor: 0, status: 'OVERDUE' });
+  });
+
+  it('charging back the only partial payment returns the invoice to SENT, not REFUNDED', async () => {
+    db.invoice.totalMinor = 80_000;
+    db.invoice.paidMinor = 50_000;
+    db.invoice.status = 'PARTIALLY_PAID';
+    await billingService.applyGatewayDispute(dispute('lost'));
+    expect(db.invoice).toMatchObject({ paidMinor: 0, status: 'SENT' });
+  });
+
+  it('a voluntary refund alongside a chargeback still yields REFUNDED', async () => {
+    await billingService.refundPayment('p1', 'admin1', 10_000);
+    await billingService.applyGatewayDispute(dispute('lost', 40_000));
+    expect(p1()).toMatchObject({ refundedMinor: 50_000, chargebackMinor: 40_000 });
+    expect(db.invoice).toMatchObject({ paidMinor: 0, status: 'REFUNDED' });
+  });
+
   it('partial lost dispute leaves the invoice PARTIALLY_PAID', async () => {
     await billingService.applyGatewayDispute(dispute('lost', 15_000));
     expect(p1()).toMatchObject({ status: 'SUCCEEDED', refundedMinor: 15_000, chargebackMinor: 15_000 });
@@ -426,7 +458,132 @@ describe('billingService.applyGatewayDispute (charge.dispute.*)', () => {
   });
 });
 
+describe('post-commit side effects never fail the webhook', () => {
+  it('a throwing audit/notification after a refund is booked is logged, not rethrown', async () => {
+    record.mockRejectedValue(new Error('audit DB down'));
+    dispatch.mockRejectedValue(new Error('mailer down'));
+    const result = await billingService.applyGatewayRefund({ providerReference: 'cs_1', gatewayRefundedMinor: 20_000 });
+    expect(result.applied).toBe(true);
+    expect(p1().refundedMinor).toBe(20_000);
+  });
+
+  it('same for a dispute', async () => {
+    record.mockRejectedValue(new Error('audit DB down'));
+    const result = await billingService.applyGatewayDispute({
+      providerReference: 'cs_1',
+      disputeReference: 'dp_1',
+      disputeStatus: 'lost',
+      amountMinor: 50_000,
+    });
+    expect(result.applied).toBe(true);
+    expect(db.invoice.status).toBe('SENT');
+  });
+});
+
+describe('billingService.reportFailedGatewayRefund', () => {
+  it('audits and alerts admins without lowering refundedMinor', async () => {
+    p1().refundedMinor = 20_000;
+    const r = await billingService.reportFailedGatewayRefund({
+      providerReference: 'cs_1',
+      refundReference: 're_9',
+      amountMinor: 20_000,
+      failureReason: 'expired_or_canceled_card',
+    });
+    expect(r.reported).toBe(true);
+    expect(p1().refundedMinor).toBe(20_000);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ changes: expect.objectContaining({ flagged: { from: null, to: 'refund_failed' } }) }),
+    );
+    expect(staffNotices()).toHaveLength(2);
+  });
+});
+
+describe('orphan gateway payment (checkout session with no Payment row)', () => {
+  it('alerts admins and audits against the invoice instead of only logging', async () => {
+    const r = await billingService.applyGatewayPaymentOutcome({
+      providerReference: 'cs_orphan',
+      outcome: 'SUCCEEDED',
+      gatewayReported: { amountMinor: 50_000, currency: 'eur' },
+      invoiceIdHint: 'i1',
+    });
+    expect(r).toMatchObject({ applied: false, orphan: true });
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entity: 'Invoice',
+        entityId: 'i1',
+        changes: expect.objectContaining({ flagged: { from: null, to: 'unrecorded_gateway_payment' } }),
+      }),
+    );
+    expect(staffNotices()).toHaveLength(2);
+    // Nothing is booked automatically.
+    expect(db.invoice.paidMinor).toBe(50_000);
+  });
+
+  it('without an invoice hint, or for a FAILED outcome, it stays a log line', async () => {
+    await billingService.applyGatewayPaymentOutcome({ providerReference: 'cs_orphan', outcome: 'SUCCEEDED' });
+    await billingService.applyGatewayPaymentOutcome({ providerReference: 'cs_orphan', outcome: 'FAILED', invoiceIdHint: 'i1' });
+    expect(record).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('billingService.refundPayment with an unknown gateway outcome', () => {
+  it('Stripe: retries once with the same idempotency key and books the refund on success', async () => {
+    refundGateway.mockRejectedValueOnce(new RefundOutcomeUnknownError()).mockResolvedValueOnce({ refundReference: 're_1' });
+    const r = await billingService.refundPayment('p1', 'admin1', 20_000);
+    expect(r.full).toBe(false);
+    expect(refundGateway).toHaveBeenCalledTimes(2);
+    const keys = refundGateway.mock.calls.map((c) => (c[0] as { idempotencyKey: string }).idempotencyKey);
+    expect(keys[0]).toBe(keys[1]);
+    expect(p1().refundedMinor).toBe(20_000);
+    expect(db.invoice.status).toBe('PARTIALLY_PAID');
+  });
+
+  it('Stripe: still unknown after the retry — claim kept, invoice recomputed, admins alerted', async () => {
+    refundGateway.mockRejectedValue(new RefundOutcomeUnknownError());
+    await expect(billingService.refundPayment('p1', 'admin1', 20_000)).rejects.toBeInstanceOf(RefundOutcomeUnknownError);
+    expect(p1().refundedMinor).toBe(20_000);
+    expect(db.invoice).toMatchObject({ paidMinor: 30_000, status: 'PARTIALLY_PAID' });
+    expect(staffNotices()).toHaveLength(2);
+  });
+
+  it('Paystack: never blind-retried (no idempotency key), claim kept', async () => {
+    p1().provider = 'paystack';
+    refundGateway.mockRejectedValue(new RefundOutcomeUnknownError());
+    await expect(billingService.refundPayment('p1', 'admin1')).rejects.toBeInstanceOf(RefundOutcomeUnknownError);
+    expect(refundGateway).toHaveBeenCalledTimes(1);
+    expect(p1()).toMatchObject({ refundedMinor: 50_000, status: 'REFUNDED' });
+  });
+
+  it('a definite refusal still rolls the claim back', async () => {
+    refundGateway.mockRejectedValueOnce(new ServiceUnavailableError('Stripe refused the refund.'));
+    await expect(billingService.refundPayment('p1', 'admin1')).rejects.toThrow(/refused/);
+    expect(refundGateway).toHaveBeenCalledTimes(1);
+    expect(p1()).toMatchObject({ refundedMinor: 0, status: 'SUCCEEDED' });
+  });
+});
+
 describe('billingService.reconcileInvoiceBalances', () => {
+  it('only looks at payments touched within sinceDays, and is bounded', async () => {
+    p1().refundedMinor = 50_000;
+    p1().status = 'REFUNDED';
+    p1().updatedAt = new Date(Date.now() - 10 * 86_400_000);
+
+    expect(await billingService.reconcileInvoiceBalances({ sinceDays: 7 })).toBe(0);
+    expect(db.invoice.status).toBe('PAID');
+    expect(await billingService.reconcileInvoiceBalances({ sinceDays: 14 })).toBe(1);
+    expect(db.invoice.status).toBe('REFUNDED');
+
+    const { prisma } = await import('../../src/config/database.js');
+    await billingService.reconcileInvoiceBalances({ sinceDays: 10_000, limit: 1_000_000 });
+    const args = vi.mocked(prisma.invoice).findMany.mock.calls.at(-1)![0] as unknown as {
+      take: number;
+      where: { payments: { some: { updatedAt: { gte: Date } } } };
+    };
+    expect(args.take).toBe(1000);
+    expect(Date.now() - args.where.payments.some.updatedAt.gte.getTime()).toBeLessThanOrEqual(90 * 86_400_000 + 1000);
+  });
+
   it('heals drifted invoices and leaves consistent ones alone', async () => {
     p1().refundedMinor = 50_000;
     p1().status = 'REFUNDED';

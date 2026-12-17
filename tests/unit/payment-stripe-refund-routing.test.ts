@@ -25,6 +25,7 @@ const billing = {
   applyGatewayPaymentOutcome: vi.fn(),
   applyGatewayRefund: vi.fn(),
   applyGatewayDispute: vi.fn(),
+  reportFailedGatewayRefund: vi.fn(),
   findForStudent: vi.fn(),
   claimCheckout: vi.fn(),
   releaseCheckout: vi.fn(),
@@ -37,8 +38,10 @@ vi.mock('../../src/services/payments/paystack.client.js', () => ({ verifyPaystac
 vi.mock('../../src/services/payments/flutterwave.client.js', () => ({ verifyFlutterwaveTransaction: vi.fn() }));
 
 const createCheckoutSession = vi.fn<(...a: unknown[]) => Promise<unknown>>();
+const cancelCheckoutSession = vi.fn<(...a: unknown[]) => Promise<boolean>>();
 vi.mock('../../src/services/payments/gateway.service.js', () => ({
   createCheckoutSession: (...a: unknown[]) => createCheckoutSession(...a),
+  cancelCheckoutSession: (...a: unknown[]) => cancelCheckoutSession(...a),
 }));
 vi.mock('../../src/services/storage.service.js', () => ({ storageService: {} }));
 vi.mock('../../src/models/student.model.js', () => ({
@@ -49,12 +52,18 @@ vi.mock('../../src/models/student.model.js', () => ({
 // helpers (static) stay real.
 const sessionsCreate = vi.fn();
 const sessionsList = vi.fn();
+const sessionsRetrieve = vi.fn();
+const sessionsExpire = vi.fn();
+const refundsCreate = vi.fn();
 vi.mock('stripe', async (importOriginal) => {
   const actual = await importOriginal<{ default: typeof Stripe }>();
   class FakeStripe {
     static webhooks = actual.default.webhooks;
-    checkout = { sessions: { create: sessionsCreate, list: sessionsList, retrieve: vi.fn() } };
-    refunds = { create: vi.fn() };
+    static errors = actual.default.errors;
+    checkout = {
+      sessions: { create: sessionsCreate, list: sessionsList, retrieve: sessionsRetrieve, expire: sessionsExpire },
+    };
+    refunds = { create: refundsCreate };
   }
   return { default: FakeStripe };
 });
@@ -84,6 +93,10 @@ beforeEach(() => {
   sessionsCreate.mockReset();
   sessionsList.mockReset().mockResolvedValue({ data: [{ id: 'cs_1' }] });
   createCheckoutSession.mockReset();
+  cancelCheckoutSession.mockReset().mockResolvedValue(true);
+  sessionsRetrieve.mockReset().mockResolvedValue({ id: 'cs_1', payment_intent: 'pi_1' });
+  sessionsExpire.mockReset();
+  refundsCreate.mockReset();
 });
 
 describe('Stripe refund and dispute webhooks', () => {
@@ -137,6 +150,92 @@ describe('Stripe refund and dispute webhooks', () => {
       expect(res.status).toHaveBeenCalledWith(202);
     },
   );
+});
+
+describe('Stripe failed refunds and orphan hints', () => {
+  it.each(['charge.refund.updated', 'refund.failed'])('%s with status failed alerts admins', async (type) => {
+    const res = mockRes();
+    await webhooks.stripe(
+      signed(type, {
+        object: 'refund',
+        id: 're_9',
+        payment_intent: 'pi_1',
+        amount: 2_000,
+        status: 'failed',
+        failure_reason: 'lost_or_stolen_card',
+      }),
+      res as unknown as Response,
+    );
+    expect(billing.reportFailedGatewayRefund).toHaveBeenCalledWith({
+      providerReference: 'cs_1',
+      refundReference: 're_9',
+      amountMinor: 2_000,
+      failureReason: 'lost_or_stolen_card',
+    });
+    expect(res.status).toHaveBeenCalledWith(202);
+  });
+
+  it('a refund update that is not a failure is ignored', async () => {
+    const res = mockRes();
+    await webhooks.stripe(
+      signed('charge.refund.updated', { object: 'refund', id: 're_9', payment_intent: 'pi_1', amount: 1, status: 'succeeded' }),
+      res as unknown as Response,
+    );
+    expect(billing.reportFailedGatewayRefund).not.toHaveBeenCalled();
+  });
+
+  it('checkout.session.completed passes the invoice id from metadata for orphan detection', async () => {
+    const res = mockRes();
+    await webhooks.stripe(
+      signed('checkout.session.completed', {
+        object: 'checkout.session',
+        id: 'cs_9',
+        payment_status: 'paid',
+        amount_total: 100,
+        currency: 'eur',
+        metadata: { invoiceId: 'i9' },
+      }),
+      res as unknown as Response,
+    );
+    expect(billing.applyGatewayPaymentOutcome).toHaveBeenCalledWith(
+      expect.objectContaining({ providerReference: 'cs_9', invoiceIdHint: 'i9' }),
+    );
+  });
+});
+
+describe('Stripe refund error classification', () => {
+  const input = { providerReference: 'cs_1', amountMinor: 100, currency: 'EUR', idempotencyKey: 'k' };
+
+  it('a card/invalid-request error is a definite refusal', async () => {
+    refundsCreate.mockRejectedValueOnce(new Stripe.errors.StripeInvalidRequestError({ message: 'already refunded' }));
+    const err = await stripeClient.refundStripePayment(input).catch((e: unknown) => e);
+    expect((err as Error).message).toMatch(/refused/);
+    expect((err as Error).name).not.toBe('RefundOutcomeUnknownError');
+  });
+
+  it.each([
+    ['connection', () => new Stripe.errors.StripeConnectionError({ message: 'socket hang up' })],
+    ['api 5xx', () => new Stripe.errors.StripeAPIError({ message: 'internal' })],
+    ['plain timeout', () => new Error('timeout')],
+  ])('a %s error leaves the outcome unknown', async (_label, make) => {
+    refundsCreate.mockRejectedValueOnce(make());
+    const err = await stripeClient.refundStripePayment(input).catch((e: unknown) => e);
+    expect((err as Error).name).toBe('RefundOutcomeUnknownError');
+  });
+
+  it('a failed session lookup is definite (no refund was attempted)', async () => {
+    sessionsRetrieve.mockRejectedValueOnce(new Error('timeout'));
+    const err = await stripeClient.refundStripePayment(input).catch((e: unknown) => e);
+    expect((err as Error).name).not.toBe('RefundOutcomeUnknownError');
+    expect(refundsCreate).not.toHaveBeenCalled();
+  });
+
+  it('expireStripeCheckoutSession is best effort', async () => {
+    sessionsExpire.mockRejectedValueOnce(new Error('already complete'));
+    await expect(stripeClient.expireStripeCheckoutSession('cs_1')).resolves.toBe(false);
+    sessionsExpire.mockResolvedValueOnce({});
+    await expect(stripeClient.expireStripeCheckoutSession('cs_1')).resolves.toBe(true);
+  });
 });
 
 describe('Stripe checkout session expiry', () => {
@@ -216,6 +315,15 @@ describe('portal startPayment — single checkout per invoice', () => {
     await expect(portal.startPayment(req(), mockRes() as unknown as Response)).rejects.toThrow('gateway down');
     expect(billing.releaseCheckout).toHaveBeenCalledTimes(1);
     expect(billing.createPendingGatewayPayment).not.toHaveBeenCalled();
+  });
+
+  it('cancels the gateway session when its Payment row cannot be saved', async () => {
+    billing.createPendingGatewayPayment.mockRejectedValueOnce(new Error('db down'));
+    const res = mockRes();
+    await expect(portal.startPayment(req(), res as unknown as Response)).rejects.toThrow('db down');
+    expect(cancelCheckoutSession).toHaveBeenCalledWith(expect.objectContaining({ providerReference: 'cs_1' }));
+    expect(res.redirect).not.toHaveBeenCalled();
+    expect(billing.releaseCheckout).toHaveBeenCalledTimes(1);
   });
 
   it('still refuses while an earlier checkout is active, and releases the lease', async () => {

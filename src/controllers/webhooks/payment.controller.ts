@@ -35,6 +35,15 @@ async function sessionIdFor(paymentIntent: string | { id: string } | null): Prom
   return findStripeCheckoutSessionId(id);
 }
 
+/** The invoice id we put in checkout metadata, if the gateway echoed it back. */
+function metadataInvoiceId(metadata: unknown): string | undefined {
+  if (metadata && typeof metadata === 'object' && 'invoiceId' in metadata) {
+    const id = (metadata as { invoiceId?: unknown }).invoiceId;
+    return typeof id === 'string' ? id : undefined;
+  }
+  return undefined;
+}
+
 export async function stripe(req: Request, res: Response): Promise<void> {
   const signature = req.get('stripe-signature');
 
@@ -78,6 +87,7 @@ export async function stripe(req: Request, res: Response): Promise<void> {
           amountMinor: session.amount_total ?? Number.NaN,
           currency: session.currency ?? '',
         },
+        invoiceIdHint: session.metadata?.invoiceId,
       });
       break;
     }
@@ -109,6 +119,33 @@ export async function stripe(req: Request, res: Response): Promise<void> {
       await billingService.applyGatewayRefund({
         providerReference,
         gatewayRefundedMinor: charge.amount_refunded,
+      });
+      break;
+    }
+    case 'charge.refund.updated':
+    case 'refund.failed': {
+      const refund = event.data.object;
+      if (refund.status !== 'failed') {
+        logger.info({ refundId: refund.id, status: refund.status }, 'Stripe refund update ignored');
+        break;
+      }
+      let providerReference: string | null;
+      try {
+        providerReference = await sessionIdFor(refund.payment_intent);
+      } catch (err) {
+        logger.error({ err: err instanceof Error ? err.message : err, refundId: refund.id }, 'Stripe session lookup failed');
+        res.status(503).json({ error: 'Lookup unavailable' });
+        return;
+      }
+      if (!providerReference) {
+        logger.warn({ refundId: refund.id }, 'Failed Stripe refund on a charge not created by a checkout — ignored');
+        break;
+      }
+      await billingService.reportFailedGatewayRefund({
+        providerReference,
+        refundReference: refund.id,
+        amountMinor: refund.amount,
+        failureReason: refund.failure_reason ?? null,
       });
       break;
     }
@@ -162,7 +199,7 @@ export async function paystack(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  let event: { event: string; data?: { reference?: string } };
+  let event: { event: string; data?: { reference?: string; metadata?: unknown } };
   try {
     event = JSON.parse((req.body as Buffer).toString('utf8')) as typeof event;
   } catch {
@@ -198,6 +235,7 @@ export async function paystack(req: Request, res: Response): Promise<void> {
       providerReference: reference,
       outcome: 'SUCCEEDED',
       gatewayReported: { amountMinor: verified.amountMinor, currency: verified.currency },
+      invoiceIdHint: metadataInvoiceId(event.data?.metadata),
     });
   } else if (event.event === 'charge.failed') {
     await billingService.applyGatewayPaymentOutcome({

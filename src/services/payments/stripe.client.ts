@@ -8,7 +8,7 @@
 import Stripe from 'stripe';
 import { env } from '../../config/env.js';
 import { ServiceUnavailableError } from '../../utils/errors.js';
-import { ACTIVE_CHECKOUT_WINDOW_MS } from './types.js';
+import { ACTIVE_CHECKOUT_WINDOW_MS, RefundOutcomeUnknownError } from './types.js';
 import type { CheckoutSession, CheckoutSessionInput, RefundInput, RefundResult } from './types.js';
 
 let client: Stripe | null = null;
@@ -66,30 +66,72 @@ export async function createStripeCheckoutSession(
 }
 
 /**
+ * Stripe errors that prove the request was rejected without moving money.
+ * Anything else (connection error, timeout, 5xx/StripeAPIError, idempotency
+ * conflict while the first attempt is still in flight) leaves the outcome
+ * unknown.
+ */
+function isDefiniteStripeRefusal(err: unknown): boolean {
+  return (
+    err instanceof Stripe.errors.StripeCardError ||
+    err instanceof Stripe.errors.StripeInvalidRequestError ||
+    err instanceof Stripe.errors.StripeAuthenticationError ||
+    err instanceof Stripe.errors.StripePermissionError ||
+    err instanceof Stripe.errors.StripeRateLimitError
+  );
+}
+
+/**
  * Refunds a Checkout Session's payment (POST /v1/refunds). Our
  * `providerReference` is the session id, so the PaymentIntent is looked up
  * first. The idempotency key makes a retried call a no-op on Stripe's side.
+ *
+ * Throws ServiceUnavailableError when Stripe definitely did not refund
+ * (lookup failed, or the refund was refused), and RefundOutcomeUnknownError
+ * when the refund call itself failed ambiguously — the caller must then
+ * keep its claim, retry with the same idempotency key, or reconcile.
  */
 export async function refundStripePayment(input: RefundInput): Promise<RefundResult> {
   if (!env.STRIPE_SECRET_KEY) throw new ServiceUnavailableError('Stripe is not configured.');
   const stripeClient = getClient(env.STRIPE_SECRET_KEY);
 
+  let paymentIntent: string | undefined;
   try {
     const session = await stripeClient.checkout.sessions.retrieve(input.providerReference);
-    const paymentIntent =
+    paymentIntent =
       typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
-    if (!paymentIntent) {
-      throw new ServiceUnavailableError('Stripe has no completed payment for that checkout session.');
-    }
+  } catch {
+    // No refund has been attempted yet — a definite failure.
+    throw new ServiceUnavailableError('Stripe refund request failed.');
+  }
+  if (!paymentIntent) {
+    throw new ServiceUnavailableError('Stripe has no completed payment for that checkout session.');
+  }
 
+  try {
     const refund = await stripeClient.refunds.create(
       { payment_intent: paymentIntent, amount: input.amountMinor },
       { idempotencyKey: input.idempotencyKey },
     );
     return { refundReference: refund.id };
   } catch (err) {
-    if (err instanceof ServiceUnavailableError) throw err;
-    throw new ServiceUnavailableError('Stripe refund request failed.');
+    if (isDefiniteStripeRefusal(err)) throw new ServiceUnavailableError('Stripe refused the refund.');
+    throw new RefundOutcomeUnknownError('Stripe refund request failed with an unknown outcome.');
+  }
+}
+
+/**
+ * Best-effort: makes an unpaid Checkout Session unpayable. Used when the
+ * session was opened but its Payment row could not be saved, so the student
+ * cannot pay a session the books would not recognise. Never throws.
+ */
+export async function expireStripeCheckoutSession(sessionId: string): Promise<boolean> {
+  if (!env.STRIPE_SECRET_KEY) return false;
+  try {
+    await getClient(env.STRIPE_SECRET_KEY).checkout.sessions.expire(sessionId);
+    return true;
+  } catch {
+    return false;
   }
 }
 
