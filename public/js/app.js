@@ -110,8 +110,8 @@
   }
 
   /**
-   * Portal topbar avatar dropdown — same trigger/outside-click/Escape idiom
-   * as `initPublicNav`'s dropdowns, applied to the account menu.
+   * Topbar account disclosure (portal-topbar.ejs and admin-topbar.ejs) —
+   * same trigger/outside-click/Escape idiom as `initPublicNav`'s dropdowns.
    */
   function initPortalUserMenu() {
     var trigger = document.querySelector('[data-user-menu-trigger]');
@@ -138,6 +138,12 @@
         close();
         trigger.focus();
       }
+    });
+
+    // Tabbing past the last item closes the panel rather than leaving it
+    // open over the page with focus elsewhere.
+    wrapper.addEventListener('focusout', function (event) {
+      if (event.relatedTarget && !wrapper.contains(event.relatedTarget)) close();
     });
   }
 

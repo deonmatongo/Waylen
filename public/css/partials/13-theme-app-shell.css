@@ -493,3 +493,22 @@
   color: var(--app-ink-muted);
 }
 
+/* Account menu (portal + admin topbars) */
+.app .app-topbar__user-menu {
+  border-color: var(--app-border);
+}
+
+.app .app-topbar__user-menu-head,
+.app .app-topbar__user-menu-link--signout {
+  border-color: var(--app-border);
+}
+
+.app .app-topbar__user-menu-head {
+  color: var(--app-ink);
+}
+
+.app .app-topbar__user-menu-head small,
+.app .app-topbar__user-chevron {
+  color: var(--app-ink-muted);
+}
+
