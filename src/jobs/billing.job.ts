@@ -38,6 +38,11 @@ export async function flagOverdueInvoices(
   // On a per-item timeout the claim is released (restored to its previous
   // value, only if still ours) so the next run retries instead of waiting out
   // the interval; if the send then completes anyway it is re-stamped.
+  //
+  // Known, accepted window: between the release and that late re-stamp, an
+  // overlapping run can re-claim the invoice and send a second reminder.
+  // It needs a timed-out send that still succeeds AND a concurrent run in
+  // that gap; the cost is one duplicate reminder email, never a lost one.
   const claims = new Map<string, ReminderClaim>();
   const result = await runSweep(
     'overdue-invoice-reminders',

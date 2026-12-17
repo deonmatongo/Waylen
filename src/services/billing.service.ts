@@ -1718,7 +1718,11 @@ export const billingService = {
 
   /** Recomputes a single invoice's balance from its payments (admin "reconcile"). */
   async reconcileInvoiceBalance(invoiceId: string) {
-    return prisma.$transaction((tx) => recomputeInvoiceBalance(tx, invoiceId));
+    const result = await prisma.$transaction((tx) => recomputeInvoiceBalance(tx, invoiceId));
+    // Same as the batch sweep: cover linked to an invoice that is no longer
+    // fully paid must not stay active.
+    if (result.changed && result.status !== 'PAID') await syncInsuranceForInvoice(invoiceId, 'CANCELLED');
+    return result;
   },
 
   /** Marks a draft invoice SENT and notifies the student it is ready. */
