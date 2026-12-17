@@ -470,3 +470,26 @@
   box-shadow: 0 0 0 1px var(--negative-600);
 }
 
+/* Pagination inside the app shell — accent from the app theme */
+.app .pagination__link {
+  border-color: var(--app-border);
+  background: var(--app-bg);
+  color: var(--app-ink);
+}
+
+.app a.pagination__link:hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-bg-hover);
+}
+
+.app .pagination__link.is-current {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--white);
+}
+
+.app .pagination__link.is-disabled {
+  background: transparent;
+  color: var(--app-ink-muted);
+}
+

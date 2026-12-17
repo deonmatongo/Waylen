@@ -1,26 +1,98 @@
-<%# Expects `results` with { page, totalPages } and `baseUrl`. %>
-<% if (results.totalPages > 1) { %>
-  <nav class="pagination" aria-label="Pagination">
-    <% const qs = function (page) {
-         // Drop unset filters so links never carry `status=undefined`.
-         const params = new URLSearchParams();
-         Object.entries(typeof query !== 'undefined' && query ? query : {}).forEach(function (e) {
-           if (e[1] !== undefined && e[1] !== null && e[1] !== '') params.set(e[0], String(e[1]));
-         });
-         params.set('page', page);
-         return (typeof baseUrl !== 'undefined' ? baseUrl : currentPath) + '?' + params.toString();
-       }; %>
+<%#
+  Locals:
+    results   { page, totalPages } (required) plus, optionally, { total, perPage }
+              — buildPageMeta() (utils/pagination.ts) and the service list
+              helpers all provide both.
+    baseUrl   path the page links point at (falls back to currentPath)
+    query     filters to carry over on every link (unset values dropped)
+    label     optional aria-label for the nav (default "Pagination"); give
+              each nav a distinct label if a page has more than one
+    showCount optional; pass false when `total` does not describe the list
+              on screen (e.g. a page that merges two lists)
 
-    <% if (results.page > 1) { %>
-      <a class="pagination__link" href="<%= qs(results.page - 1) %>" rel="prev">Previous</a>
-    <% } %>
+  With total + perPage it shows "Showing 21–40 of 132"; without them it
+  degrades to "Page 2 of 7". Renders nothing when there is only one page.
+%>
+<%
+  var pgPage = Number(results && results.page) || 1;
+  var pgPages = Number(results && results.totalPages) || 0;
+%>
+<% if (pgPages > 1) { %>
+  <%
+    var pgQs = function (page) {
+      // Drop unset filters so links never carry `status=undefined`.
+      var params = new URLSearchParams();
+      Object.entries(typeof query !== 'undefined' && query ? query : {}).forEach(function (e) {
+        if (e[1] !== undefined && e[1] !== null && e[1] !== '' && e[0] !== 'page') params.set(e[0], String(e[1]));
+      });
+      params.set('page', page);
+      return (typeof baseUrl !== 'undefined' ? baseUrl : currentPath) + '?' + params.toString();
+    };
 
-    <span class="pagination__status">
-      Page <%= results.page %> of <%= results.totalPages %>
-    </span>
+    // First, last, and a window of one either side of the current page.
+    // A gap of exactly one page shows that page rather than an ellipsis.
+    var pgItems = [];
+    var pgLast = 0;
+    for (var n = 1; n <= pgPages; n++) {
+      if (n === 1 || n === pgPages || Math.abs(n - pgPage) <= 1) {
+        if (pgLast && n - pgLast === 2) pgItems.push(pgLast + 1);
+        else if (pgLast && n - pgLast > 2) pgItems.push(null);
+        pgItems.push(n);
+        pgLast = n;
+      }
+    }
 
-    <% if (results.page < results.totalPages) { %>
-      <a class="pagination__link" href="<%= qs(results.page + 1) %>" rel="next">Next</a>
-    <% } %>
+    var pgTotal = Number(results.total);
+    var pgPer = Number(results.perPage);
+    var pgHasCount = (typeof showCount === 'undefined' || showCount !== false)
+      && Number.isFinite(pgTotal) && pgTotal > 0 && pgPer > 0 && pgPage <= pgPages;
+    var pgFrom = (pgPage - 1) * pgPer + 1;
+    var pgTo = Math.min(pgPage * pgPer, pgTotal);
+  %>
+  <nav class="pagination" aria-label="<%= typeof label !== 'undefined' && label ? label : 'Pagination' %>">
+    <p class="pagination__summary">
+      <% if (pgHasCount) { %>
+        Showing <strong><%= pgFrom.toLocaleString('en-GB') %>–<%= pgTo.toLocaleString('en-GB') %></strong>
+        of <strong><%= pgTotal.toLocaleString('en-GB') %></strong>
+      <% } else { %>
+        Page <%= pgPage %> of <%= pgPages %>
+      <% } %>
+    </p>
+
+    <ul class="pagination__list">
+      <li>
+        <% if (pgPage > 1) { %>
+          <a class="pagination__link pagination__link--step" href="<%= pgQs(pgPage - 1) %>" rel="prev">
+            <span aria-hidden="true">&lsaquo;</span> <span class="pagination__step-text">Previous</span>
+          </a>
+        <% } else { %>
+          <span class="pagination__link pagination__link--step is-disabled" aria-disabled="true">
+            <span aria-hidden="true">&lsaquo;</span> <span class="pagination__step-text">Previous</span>
+          </span>
+        <% } %>
+      </li>
+
+      <% pgItems.forEach(function (item) { %>
+        <% if (item === null) { %>
+          <li class="pagination__ellipsis" aria-hidden="true">&hellip;</li>
+        <% } else if (item === pgPage) { %>
+          <li><a class="pagination__link pagination__link--page is-current" href="<%= pgQs(item) %>" aria-current="page" aria-label="Page <%= item %>"><%= item %></a></li>
+        <% } else { %>
+          <li><a class="pagination__link pagination__link--page" href="<%= pgQs(item) %>" aria-label="Page <%= item %>"><%= item %></a></li>
+        <% } %>
+      <% }) %>
+
+      <li>
+        <% if (pgPage < pgPages) { %>
+          <a class="pagination__link pagination__link--step" href="<%= pgQs(pgPage + 1) %>" rel="next">
+            <span class="pagination__step-text">Next</span> <span aria-hidden="true">&rsaquo;</span>
+          </a>
+        <% } else { %>
+          <span class="pagination__link pagination__link--step is-disabled" aria-disabled="true">
+            <span class="pagination__step-text">Next</span> <span aria-hidden="true">&rsaquo;</span>
+          </span>
+        <% } %>
+      </li>
+    </ul>
   </nav>
 <% } %>

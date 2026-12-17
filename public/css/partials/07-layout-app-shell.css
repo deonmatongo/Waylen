@@ -891,26 +891,92 @@
 
 /* ── Pagination ─────────────────────────────────────────────────────────── */
 
+/* views/partials/pagination.ejs — result count, then Previous, numbered
+   pages with ellipses, Next. Every target is at least 44×44px (WCAG 2.5.5). */
 .pagination {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
   margin-top: var(--sp-6);
   font-size: var(--text-sm);
 }
 
-.pagination__link {
-  padding: var(--sp-2) var(--sp-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+.pagination__summary {
+  color: var(--text-muted);
 }
 
-.pagination__link:hover {
+.pagination__summary strong {
+  color: var(--text-strong);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+.pagination__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-width: 44px;
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--text-strong);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  transition: border-color var(--transition), background-color var(--transition);
+}
+
+a.pagination__link:hover {
   border-color: var(--ink-800);
   text-decoration: none;
 }
 
+.pagination__link.is-current {
+  background: var(--brand-navy);
+  border-color: var(--brand-navy);
+  color: var(--white);
+  font-weight: var(--weight-bold);
+}
+
+.pagination__link.is-disabled {
+  color: var(--text-muted);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.pagination__ellipsis {
+  min-width: 24px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* Phones: Previous/Next shrink to their arrows so the page numbers fit on
+   one line; the words stay in the accessible name (visually hidden). */
+@media (max-width: 479px) {
+  .pagination__step-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+/* Kept for any caller still printing the old "Page x of y" status */
 .pagination__status {
   color: var(--text-muted);
 }
