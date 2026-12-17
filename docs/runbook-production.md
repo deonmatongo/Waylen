@@ -21,8 +21,15 @@ values. `.env.example` documents every variable.
       error reporting.
 - [ ] `DATABASE_URL` ends with `?pgbouncer=true&connection_limit=1`.
 - [ ] `MAX_UPLOAD_SIZE_MB` is unset or ≤ 4.
-- [ ] With `FEATURE_PAYMENTS=true`: the gateway keys in use are set, and for
-      Stripe also `STRIPE_WEBHOOK_SECRET` (not checked at boot).
+- [ ] With `FEATURE_PAYMENTS=true`, in **Production AND Preview**: the
+      gateway keys in use are set, plus the matching webhook secret. Boot
+      refuses to start without it (`paymentConfigIssues`,
+      `src/config/env.ts:164-196`):
+      - `STRIPE_WEBHOOK_SECRET` whenever `STRIPE_SECRET_KEY` is set.
+      - `FLUTTERWAVE_WEBHOOK_HASH` whenever `FLUTTERWAVE_SECRET_KEY` is set.
+        It must **differ** from the API key. Do the cutover in the order in
+        section 12.
+- [ ] `COMPANY_ADDRESS` is set (optional; see section 1).
 - [ ] The boot log is free of the warnings listed under section 1.
 
 **Platform** (section 2)
@@ -37,12 +44,15 @@ values. `.env.example` documents every variable.
       migration. `prisma migrate deploy` runs **inside the production
       build** (`vercel.json` `buildCommand`), so merging applies it.
 - [ ] Migrations added since `20261019090000_schema_followups` are reviewed
-      and backward compatible. Currently one:
-      `20261217090000_payment_disputes_and_checkout_claim` adds
-      `invoices."checkoutClaimedUntil"` (nullable) and
-      `payments."disputeStatus"`, `"disputeReference"` (nullable) and
-      `"chargebackMinor"` (`INTEGER NOT NULL DEFAULT 0`). All additive, so
-      the old code keeps working during rollout.
+      and backward compatible. Currently two, both additive, so the old code
+      keeps working during rollout:
+      - `20261217090000_payment_disputes_and_checkout_claim` adds
+        `invoices."checkoutClaimedUntil"` (nullable) and
+        `payments."disputeStatus"`, `"disputeReference"` (nullable) and
+        `"chargebackMinor"` (`INTEGER NOT NULL DEFAULT 0`).
+      - `20261217120000_add_document_review_appointment_type` runs
+        `ALTER TYPE "AppointmentType" ADD VALUE 'DOCUMENT_REVIEW'`. Old code
+        never writes the new value.
 - [ ] `DOCUMENT_ENCRYPTION_KEY` has a copy in the vault (section 5).
 
 **People and gateways** (sections 10–13)
@@ -70,13 +80,17 @@ fails) unless these are set in the Vercel project's Production environment:
 | `STORAGE_DRIVER=s3` + `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `local` is rejected on Vercel (ephemeral disk). `S3_ENDPOINT` only for R2/Supabase Storage. |
 | `MAIL_DRIVER=smtp` + `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER` (+ `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`) | `console` is rejected in production. |
 | Gateway keys | At least one of `STRIPE_SECRET_KEY` / `PAYSTACK_SECRET_KEY` / `FLUTTERWAVE_SECRET_KEY` when `FEATURE_PAYMENTS=true`. |
+| `STRIPE_WEBHOOK_SECRET` | **Production AND Preview**, when `FEATURE_PAYMENTS=true` and `STRIPE_SECRET_KEY` is set. The endpoint's `whsec_…` signing secret. |
+| `FLUTTERWAVE_WEBHOOK_HASH` | **Production AND Preview**, when `FEATURE_PAYMENTS=true` and `FLUTTERWAVE_SECRET_KEY` is set. A random value you choose and also enter as the dashboard "Secret hash". It must differ from `FLUTTERWAVE_SECRET_KEY`. |
 
 Also required everywhere, production or not: `APP_URL`, `DATABASE_URL`,
 `DIRECT_URL`, `MAIL_FROM_ADDRESS` (a valid email), and the three secrets
-above (the zod schema in `src/config/env.ts`). `STRIPE_WEBHOOK_SECRET` is **not**
-checked at boot, but without it every Stripe webhook is rejected with 400
-(`src/controllers/webhooks/payment.controller.ts:50-54`), so payments are
-never confirmed.
+above (the zod schema in `src/config/env.ts`).
+
+Optional: `COMPANY_ADDRESS` (`src/config/env.ts:79`), a one-line postal
+address shown in every email footer (`src/services/mail.service.ts:118`,
+`src/views/emails/partials/layout.ejs:19`). When it is unset, the footers
+leave out the address line. The client supplies the address.
 
 What production only **warns** about (the app boots, so check by hand):
 
@@ -99,10 +113,13 @@ The full pre-deploy checklist is section 0 below.
     time and keep fetching more batches until nothing is left. They send 5
     at a time, stop **starting** new items after a 12s budget, and abandon
     any single item after 8s. Worst case is about 23s, including the Sentry
-    flush. For appointment and webinar reminders, a timed-out item's claim
-    is released, so the next run retries it. **Overdue invoices are the
-    exception**: a timed-out invoice keeps its claim and is reminded again
-    after the 3-day interval (`src/jobs/billing.job.ts:38-40`). Items a run
+    flush. A timed-out item's claim is released, so the next run retries
+    it. For overdue invoices this is `billingService.releaseReminderClaim`
+    (`src/jobs/billing.job.ts:38-46, 71-74`). It restores the previous
+    `reminderSentAt`, but only if the row still carries this run's stamp.
+    Accepted window: if a timed-out send still succeeds, and an overlapping
+    run re-claims the invoice between the release and the late re-stamp,
+    the student gets one duplicate reminder. A reminder is never lost. Items a run
     never reaches stay unclaimed for the next run. These crons return
     `succeeded`, `failed`, `skipped`, `deferred` and `timedOut` (the
     overdue cron returns `disabled` when `FEATURE_PAYMENTS` is off). A run
@@ -443,7 +460,7 @@ Endpoints (all `POST`, mounted before sessions and CSRF in
 | --- | --- | --- |
 | Stripe | `https://<APP_URL>/webhooks/stripe` | `Stripe-Signature`, verified with `STRIPE_WEBHOOK_SECRET` |
 | Paystack | `https://<APP_URL>/webhooks/paystack` | `x-paystack-signature`, HMAC-SHA512 of the body with `PAYSTACK_SECRET_KEY`; a success is also confirmed via Paystack's verify API |
-| Flutterwave | `https://<APP_URL>/webhooks/flutterwave` | `verif-hash` header must **equal `FLUTTERWAVE_SECRET_KEY`**, so the dashboard's "Secret hash" must be set to that same value; a success is also confirmed via Flutterwave's verify API |
+| Flutterwave | `https://<APP_URL>/webhooks/flutterwave` | The `verif-hash` header must equal `FLUTTERWAVE_WEBHOOK_HASH` (the dashboard "Secret hash"). It is rejected with 400 if the hash is unset (`payment.controller.ts:252-268`). A success is also confirmed via Flutterwave's verify API. |
 
 Handlers answer `202` once processed, `400` on a bad signature, and `503`
 when a gateway lookup fails, so the gateway redelivers later. Every handler
@@ -484,17 +501,37 @@ Set the webhook URL in Settings → API Keys & Webhooks. The handler acts on
 `charge.failed` (marks failed). Everything else is ignored. **Paystack
 refunds and disputes have no webhook handler.** A refund made in the
 Paystack dashboard is not reflected in the app, and an in-app refund that
-is interrupted is repaired only by the daily reconcile sweep (section 13).
+is interrupted is repaired by the daily reconcile sweep, or at once with
+**Recalculate balance** on the invoice (section 13).
 
 ### Flutterwave
 
-Set the webhook URL and the "Secret hash" (equal to `FLUTTERWAVE_SECRET_KEY`,
-see above) under Settings → Webhooks. The handler does not branch on the
+Set the webhook URL and the "Secret hash" under Settings → Webhooks. The
+"Secret hash" must equal `FLUTTERWAVE_WEBHOOK_HASH`. The handler does not branch on the
 event name. Any event whose `data.status` is `successful` (confirmed with the
 verify API) or `failed`, and which carries a `tx_ref`, is applied. In
 practice that is `charge.completed`. Refunds and chargebacks are not
-handled, the same as Paystack. A paid Flutterwave checkout with no matching
-payment row is only logged, not alerted (the handler passes no invoice hint).
+handled, the same as Paystack. A paid checkout with no matching payment row
+raises the "Unrecorded payment" alert. The invoice id is read back from the
+checkout metadata (`payment.controller.ts:306-307`).
+
+**Cutover from the old setup.** Before round 2, the handler compared
+`verif-hash` with the API secret key, so the dashboard "Secret hash" *was*
+the API key, and it was sent with every webhook. Do it in this order:
+
+1. Generate a new random hash (`openssl rand -hex 32`). Do not reuse any key.
+2. Set `FLUTTERWAVE_WEBHOOK_HASH` in Vercel (Production and Preview, with
+   different values).
+3. Deploy. From now on, webhooks carrying the old hash get 400.
+4. Change the Flutterwave dashboard "Secret hash" to the new value.
+   Flutterwave retries the webhooks that got 400 between steps 3 and 4.
+5. **Rotate the Flutterwave API secret key.** The old one was sent in every
+   webhook header, so treat it as exposed. Generate a new one in the
+   dashboard, set `FLUTTERWAVE_SECRET_KEY`, and redeploy. The two must
+   still differ.
+
+Stripe has no cutover: set `STRIPE_WEBHOOK_SECRET` before deploying, or the
+deploy fails to boot.
 
 ## 13. Payment operations
 
@@ -508,10 +545,20 @@ Every payment alert below goes to **all ACTIVE `ADMIN_STAFF` and
 can filter for these at `/admin/audit?entity=Payment`.
 
 The invoice page lists each payment with its amount, any "Refunded" amount
-(chargebacks are included in it) and its gateway reference (Stripe Checkout
-Session id `cs_…`, Paystack reference, or Flutterwave `tx_ref`). The
-dispute status is stored (`payments."disputeStatus"`) but **not shown** on
-the page yet, so use the gateway dashboard or the audit log.
+(chargebacks are included in it), its gateway reference (Stripe Checkout
+Session id `cs_…`, Paystack reference, or Flutterwave `tx_ref`) and, for
+a disputed card payment, a dispute badge with the dispute reference
+(`src/views/admin/invoices/_dispute-badge.ejs`).
+
+**Recalculate balance** (button at the top of the invoice page,
+`POST /admin/invoices/:id/recalculate`, `src/routes/admin/index.ts:139`) is
+for ADMIN_STAFF and SUPER_ADMIN only. It recomputes the invoice's paid
+amount and status from its payment rows, records the before and after in
+the audit log, and cancels linked insurance if the invoice is no longer PAID
+(`src/controllers/admin/invoice.controller.ts:170-196`,
+`billingService.reconcileInvoiceBalance`). It does the same as the daily
+sweep, for one invoice and immediately. It does **not** change a payment's
+refunded amount.
 
 To check any payment against the gateway, search the gateway dashboard for
 that reference. In Stripe, open the Checkout Session, then its
@@ -523,9 +570,9 @@ PaymentIntent, and look at the Refunds and Disputes on the charge.
 | **Dispute won — invoice N** | Closed in Waylen's favour. | Nothing. |
 | **Dispute lost — invoice N** | The chargeback is booked: the payment's refunded amount and `chargebackMinor` go up, and the invoice is recomputed. Unlike a voluntary refund, **the invoice goes back to SENT, OVERDUE or PARTIALLY_PAID**. The balance is owed again, the student can pay it, and the overdue sweep reminds them. An insurance policy linked to the invoice is cancelled if the invoice is no longer PAID. | Contact the student about the balance. The invoice cannot be voided while it has payments against it. |
 | **Refund made outside the platform — invoice N** | Someone refunded in the Stripe dashboard. The app has synced it (`charge.refunded`). The student is notified too. | Confirm it was intended. |
-| **Refund failed — invoice N** | Stripe reports that a refund failed. The app **still shows it as refunded**: it never lowers a refund automatically. | Retry the refund in the Stripe dashboard. If it is abandoned instead, the payment must be corrected: there is no admin screen for this, so raise an engineering ticket. |
-| **Refund outcome unknown — check the payment gateway** | An in-app refund timed out or got a 5xx (`RefundOutcomeUnknownError`). Stripe was already retried once with the same idempotency key. The app **kept** the refund as booked, which is the safe direction: it cannot be refunded twice. | Look up the payment reference in the gateway. If the refund is there: nothing to do (for Stripe, `charge.refunded` confirms it). If it is not: issue it in the gateway dashboard, so the books become true. Do not press Refund again in the app: it is blocked for that amount. |
-| **Unrecorded payment on invoice N** | A paid Stripe or Paystack checkout arrived with no payment row (saving the row failed after the gateway session was created). Nothing was booked. | Confirm the amount, currency and reference in the gateway. Then either refund it there, or book it with **Record payment** on the invoice. That form accepts only Bank transfer / SWIFT / Revolut / Cash, so choose one and put the gateway reference in "Bank/transfer reference". A payment recorded this way has no gateway link: a later refund must be made in the gateway dashboard and the books corrected by hand. |
+| **Refund failed — invoice N** | Stripe reports that a refund failed. The app **still shows it as refunded**: it never lowers a refund automatically. | Retry the refund in the Stripe dashboard. If it is abandoned instead, the payment's refunded amount must be lowered. No admin screen does that, so raise an engineering ticket, then press **Recalculate balance**. |
+| **Refund outcome unknown — check the payment gateway** | An in-app refund timed out or got a 5xx (`RefundOutcomeUnknownError`). Stripe was already retried once with the same idempotency key. The app **kept** the refund as booked, which is the safe direction: it cannot be refunded twice. | Look up the payment reference in the gateway. If the refund is there: nothing to do (for Stripe, `charge.refunded` confirms it). If it is not: issue it in the gateway dashboard, so the books become true. Then press **Recalculate balance** on the invoice, so it matches the payments without waiting for the daily sweep. Do not press Refund again in the app: it is blocked for that amount. |
+| **Unrecorded payment on invoice N** | A paid Stripe, Paystack or Flutterwave checkout arrived with no payment row (saving the row failed after the gateway session was created). Nothing was booked. | Confirm the amount, currency and reference in the gateway. Then either refund it there, or book it with **Record payment** on the invoice. That form accepts only Bank transfer / SWIFT / Revolut / Cash, so choose one and put the gateway reference in "Bank/transfer reference". A payment recorded this way has no gateway link: a later refund must be made in the gateway dashboard and the books corrected by hand. |
 | **Refund on unsettled payment — invoice N** | A Stripe refund arrived on a payment the app never marked paid (for example one held for an amount mismatch). Not applied. | Reconcile by hand against the gateway. |
 | **Overpayment on invoice N** | A gateway payment exceeded the invoice total. | Refund the excess in the app or the gateway. |
 
@@ -545,7 +592,7 @@ In order:
      status of up to 100 invoices that have a refunded or charged-back
      payment updated in the last 7 days. This repairs an in-app refund that
      was cut off between the gateway call and the invoice update. For
-     Paystack and Flutterwave it is the **only** repair path, because they
+     Paystack and Flutterwave it is the only automatic repair path, because they
      have no refund webhook. A failure here is logged and does not fail the
      cron.
 

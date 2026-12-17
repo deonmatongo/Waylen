@@ -115,6 +115,7 @@ command (all share one obvious development password).
 | `npm run db:seed` | Seed development data (idempotent) |
 | `npm run db:studio` | Prisma Studio |
 | `npm run db:migrate:deploy` | Apply existing migrations (no new ones) |
+| `npm run db:migrate:test` | Migrate the local test database from `TEST_DATABASE_URL` (guarded) |
 | `npm run db:reset` | Drop, re-migrate, re-seed |
 | `npm run admin:create` | Create the first real staff account (`prisma/create-admin.ts`) |
 | `npm run db:cleanup-dummy` | Remove seed/demo data, dry run by default (runbook §9) |
@@ -123,14 +124,15 @@ command (all share one obvious development password).
 
 Unit tests need nothing. Integration tests run against a **real
 PostgreSQL**. CI provides one (`.github/workflows/ci.yml`). Locally, point
-`TEST_DATABASE_URL` at a throwaway database: `tests/setup.ts` uses it, and
-it never uses a non-local `DATABASE_URL` from `.env`. Prisma reads
-`DATABASE_URL`/`DIRECT_URL`, so set those to the same URL before migrating:
+`TEST_DATABASE_URL` at a throwaway local database: `tests/setup.ts` uses it,
+and it never uses a non-local `DATABASE_URL` from `.env`. Migrate it with
+`npm run db:migrate:test`, which refuses non-local hosts and unexpected URL
+parameters. Never use a raw `npx prisma migrate deploy` here: Prisma ignores
+`TEST_DATABASE_URL` and would migrate whatever `.env` points at.
 
 ```bash
 export TEST_DATABASE_URL='postgresql://waylen:waylen@localhost:5432/waylen_test?schema=public'
-export DATABASE_URL="$TEST_DATABASE_URL" DIRECT_URL="$TEST_DATABASE_URL"
-npx prisma migrate deploy
+npm run db:migrate:test
 npm test
 ```
 
@@ -257,7 +259,8 @@ is the source of truth: [`docs/runbook-production.md`](docs/runbook-production.m
 In short:
 
 - `NODE_ENV=production` refuses to boot without the required variables
-  (runbook §1). It enables secure cookies, HSTS, `trust proxy` and
+  (runbook §1). With payments on, that includes `STRIPE_WEBHOOK_SECRET` and
+  `FLUTTERWAVE_WEBHOOK_HASH` for each gateway whose key is set. It enables secure cookies, HSTS, `trust proxy` and
   mandatory staff 2FA. Preview deployments run in production mode too.
 - `prisma migrate deploy` runs inside the build, **only when
   `VERCEL_ENV=production`**. Back up before merging a migration, and keep
@@ -283,5 +286,5 @@ liveness probe and `GET /readyz` checks the database.
 - Money is always integer **minor units** (cents). Never a float.
 - Anything mutating a student record goes through a service, so the audit entry and notification are written with it.
 - Every input boundary validates with a Zod schema in `src/validators`.
-- CSS is BEM, mobile-first, and served unbuilt in development. All tokens live in the `:root` block of `public/css/app.css` — the whole platform re-skins from there once the brand palette is agreed (PRD §7.1).
+- CSS is BEM and mobile-first. `public/css/app.css` is an ordered list of `@import`s of `public/css/partials/*.css`. The browser follows those imports in development, and `npm run build:css` bundles them in that order (`scripts/build-css.mjs`). All design tokens (colours, type scale) live in `public/css/partials/01-tokens.css`, so the platform re-skins from there (PRD §7.1).
 - Comments explain *why*, not *what*.

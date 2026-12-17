@@ -277,12 +277,14 @@ use `runSweep` in `src/jobs/batch.ts`. It fetches batches of 100 and keeps
 fetching until the backlog is empty, skipping ids already attempted. It runs
 5 items at a time, starts no new item after a **12s** budget, and abandons
 each item after **8s**. Worst case is about 23s, inside the 30s limit
-(`MAX_RUN_MS` is asserted in tests). For appointment and webinar reminders,
-a timeout releases the item's claim so the next run retries it. Overdue
-invoices do not release the claim: a timed-out invoice is reminded again
-after the 3-day interval (`src/jobs/billing.job.ts:38-40`). A send that
-completes after its timeout re-stamps the row, so the failure mode is a
-duplicate reminder, not a lost one. When time remains, the overdue-invoices
+(`MAX_RUN_MS` is asserted in tests). A timeout releases the item's claim so
+the next run retries it. Overdue invoices do this with
+`billingService.releaseReminderClaim`, which restores the previous
+`reminderSentAt` only if the row still carries this run's stamp
+(`src/jobs/billing.job.ts:38-46, 71-74`). A send that completes after its
+timeout re-stamps the row. If an overlapping run re-claims the invoice
+inside that small window, one duplicate reminder can go out. The failure
+mode is a duplicate, never a lost reminder. When time remains, the overdue-invoices
 cron also expires abandoned checkouts and reconciles refunded invoice
 balances.
 
@@ -314,7 +316,7 @@ with the same concurrency and time limits. It does not refetch, and
 ### Known simplifications
 
 - **CMS rich text** is rendered with `<%- %>`, but it is sanitised to an allow-list on write (validators) and again on render (`safeHtml`, `src/utils/sanitize.ts`). If `safeHtml` is missing, the partial escapes instead.
-- **Search** uses Prisma `contains` (`LIKE`). Move to Postgres full-text (`tsvector`) when the Learning Hub grows.
+- **Search** in admin lists and public content uses Prisma `contains` with `mode: 'insensitive'` (`ILIKE`; e.g. `src/models/student.model.ts:137-139`). Move to Postgres full-text (`tsvector`) when the Learning Hub grows.
 
 ---
 
@@ -336,9 +338,15 @@ the migrations, checks that they match `schema.prisma`
 **Locally**, point the tests at a throwaway database. `tests/setup.ts` uses
 `TEST_DATABASE_URL` when it is set, and ignores a non-local `DATABASE_URL`
 from `.env`. It also refuses a remote database whose name does not contain
-"test". Prisma CLI commands read `DATABASE_URL`/`DIRECT_URL`, not
-`TEST_DATABASE_URL`, so set all three when migrating. This is the env block
-from CI:
+"test". Migrate it with `npm run db:migrate:test`
+(`scripts/migrate-test-db.mjs`). Prisma itself reads
+`DATABASE_URL`/`DIRECT_URL` and falls back to `.env`, so the script passes
+`TEST_DATABASE_URL` as both of those. It refuses a non-local host, a database
+name without "test", and any query parameter other than `schema`,
+`sslmode`, `connection_limit` and `pgbouncer`
+(`scripts/test-db-guard.mjs:12-13`), which blocks `?host=` redirects.
+**Never** run `TEST_DATABASE_URL=… npx prisma migrate deploy`: it would
+migrate whatever `.env` points at. This is the env block from CI:
 
 ```bash
 # A throwaway database, e.g. the same image CI uses:
@@ -357,7 +365,7 @@ export DATABASE_URL='postgresql://waylen:waylen@localhost:5432/waylen_test?schem
 export DIRECT_URL="$DATABASE_URL"
 export TEST_DATABASE_URL="$DATABASE_URL"
 
-npx prisma migrate deploy
+npm run db:migrate:test
 npm test
 ```
 
@@ -369,3 +377,7 @@ delete rows.
 Two bugs were caught by writing the first smoke suite, and both are now
 regression-tested: view locals did not default `currentUser` (EJS throws on
 unset locals), and `flashMiddleware` marked every session dirty.
+
+Integration tests start their HTTP server on `127.0.0.1` through
+`tests/support/loopback.ts`, not `request(app)`, which avoids flaky port
+collisions on busy (especially macOS) machines.
