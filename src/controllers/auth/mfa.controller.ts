@@ -120,6 +120,8 @@ function renderSecurity(res: Response, view: View, status = 200): void {
     recoveryCodes: null,
     setup: null,
     errors: {},
+    // Hides the disable form while staff MFA is enforced (always in production).
+    canDisable: !staffMfaRequired(),
     ...view,
   });
 }

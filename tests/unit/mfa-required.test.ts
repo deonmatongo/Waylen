@@ -4,6 +4,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response } from 'express';
+import path from 'node:path';
+import ejs from 'ejs';
 
 const mockEnv = vi.hoisted(() => ({ isProduction: false, MFA_REQUIRED_FOR_STAFF: false }));
 vi.mock('../../src/config/env.js', () => ({ env: mockEnv }));
@@ -119,7 +121,10 @@ describe('POST /account/security action=disable', () => {
     mockEnv.isProduction = true;
     const { status, render } = await submitDisable();
     expect(status).toHaveBeenCalledWith(403);
-    expect(render.mock.calls[0]![1]).toMatchObject({ errors: { disable: expect.stringContaining('required') } });
+    expect(render.mock.calls[0]![1]).toMatchObject({
+      canDisable: false,
+      errors: { disable: expect.stringContaining('required') },
+    });
     expect(mfaMocks.disable).not.toHaveBeenCalled();
   });
 
@@ -127,5 +132,21 @@ describe('POST /account/security action=disable', () => {
     const { redirect } = await submitDisable();
     expect(mfaMocks.disable).toHaveBeenCalledWith('u1', '123456');
     expect(redirect).toHaveBeenCalledWith('/account/security');
+  });
+});
+
+describe('auth/security view', () => {
+  const VIEW = path.resolve(__dirname, '../../src/views/auth/security.ejs');
+  const locals = { enabled: true, recoveryCodes: null, setup: null, errors: {}, csrfToken: 't' };
+
+  it('hides the disable form when staff MFA is enforced', async () => {
+    const html = await ejs.renderFile(VIEW, { ...locals, canDisable: false });
+    expect(html).not.toContain('name="action" value="disable"');
+    expect(html).toContain('required for staff accounts');
+  });
+
+  it('shows the disable form when it is allowed', async () => {
+    const html = await ejs.renderFile(VIEW, { ...locals, canDisable: true });
+    expect(html).toContain('name="action" value="disable"');
   });
 });

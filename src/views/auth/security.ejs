@@ -12,6 +12,9 @@
   <% } else if (enabled) { %>
     <p class="panel__note">Two-factor authentication is <strong>enabled</strong> on your account.</p>
 
+    <% if (!canDisable) { %>
+    <p class="panel__note">Two-factor authentication is required for staff accounts and cannot be turned off.</p>
+    <% } else { %>
     <form class="form" method="post" action="/account/security" novalidate>
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="action" value="disable">
@@ -27,6 +30,7 @@
       </div>
       <button class="button" type="submit">Disable two-factor authentication</button>
     </form>
+    <% } %>
   <% } else { %>
     <p class="panel__note">
       Add this account to an authenticator app (1Password, Google Authenticator, Authy, etc.) using the
