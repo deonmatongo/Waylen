@@ -24,7 +24,7 @@ values. `.env.example` documents every variable.
 - [ ] With `FEATURE_PAYMENTS=true`, in **Production AND Preview**: the
       gateway keys in use are set, plus the matching webhook secret. Boot
       refuses to start without it (`paymentConfigIssues`,
-      `src/config/env.ts:164-196`):
+      `paymentConfigIssues` in `src/config/env.ts`):
       - `STRIPE_WEBHOOK_SECRET` whenever `STRIPE_SECRET_KEY` is set.
       - `FLUTTERWAVE_WEBHOOK_HASH` whenever `FLUTTERWAVE_SECRET_KEY` is set.
         It must **differ** from the API key. Do the cutover in the order in
@@ -87,7 +87,7 @@ Also required everywhere, production or not: `APP_URL`, `DATABASE_URL`,
 `DIRECT_URL`, `MAIL_FROM_ADDRESS` (a valid email), and the three secrets
 above (the zod schema in `src/config/env.ts`).
 
-Optional: `COMPANY_ADDRESS` (`src/config/env.ts:79`), a one-line postal
+Optional: `COMPANY_ADDRESS` (the env schema in `src/config/env.ts`), a one-line postal
 address shown in every email footer (`src/services/mail.service.ts:118`,
 `src/views/emails/partials/layout.ejs:19`). When it is unset, the footers
 leave out the address line. The client supplies the address.
@@ -96,11 +96,43 @@ What production only **warns** about (the app boots, so check by hand):
 
 | Warning | Where | Effect if ignored |
 | --- | --- | --- |
-| `SENTRY_DSN` unset | `src/config/env.ts:275-283` | Boot logs an error; no error reporting at all. |
-| `DATABASE_URL` lacks `pgbouncer=true` or `connection_limit=1` (Vercel only) | `src/config/database.ts:23-47` | Connection exhaustion under load. |
-| `MAX_UPLOAD_SIZE_MB` > 4 on Vercel | `src/config/env.ts:285-293` | Clamped to 4 with a warning. |
+| `SENTRY_DSN` unset | `src/config/env.ts`, the `SENTRY_DSN is not set` warning after the schema parses | Boot logs an error; no error reporting at all. |
+| `DATABASE_URL` lacks `pgbouncer=true` or `connection_limit=1` (Vercel only) | `serverlessDatabaseUrlProblems` in `src/config/database.ts` | Connection exhaustion under load. |
+| `MAX_UPLOAD_SIZE_MB` > 4 on Vercel | `resolveMaxUploadMb` in `src/config/env.ts` | Clamped to 4 with a warning. |
 
 The full pre-deploy checklist is section 0 below.
+
+### Preview environments
+
+Vercel Preview deployments run with `NODE_ENV=production`, so they boot
+under the same checks as Production and need the **full** environment:
+- `APP_URL`, `TRUSTED_ORIGINS`, `DATABASE_URL` and `DIRECT_URL`
+- `SESSION_SECRET`, `CSRF_SECRET`, `JWT_SECRET` and `DOCUMENT_ENCRYPTION_KEY`
+- `CRON_SECRET`
+- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`
+- `STORAGE_DRIVER=s3` with the `S3_*` settings
+- `MAIL_DRIVER=smtp` with the `MAIL_*` settings
+- with payments on, the gateway keys plus `STRIPE_WEBHOOK_SECRET` and
+  `FLUTTERWAVE_WEBHOOK_HASH`
+- `SENTRY_DSN`
+
+Use separate, non-production values for every one of these: a separate
+database, bucket, Redis, test-mode gateway keys, and separate webhook
+endpoints and secrets.
+
+**The build does not migrate Preview.** The `vercel.json` `buildCommand`
+runs `prisma migrate deploy` only when `VERCEL_ENV=production`. Point
+Preview at its own non-production database and migrate it by hand from a
+trusted shell before testing a branch that adds a migration:
+
+```bash
+DATABASE_URL='<preview database url>' DIRECT_URL='<preview database url>' \
+  npx prisma migrate deploy
+```
+
+> **Warning:** never put the production URL in this command. Check the host
+> before you press Enter. Production is migrated only by the production
+> build (section 4).
 
 ## 2. Vercel platform constraints
 
