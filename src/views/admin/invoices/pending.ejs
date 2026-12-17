@@ -48,7 +48,8 @@
             <button class="button button--primary button--small button--block" type="submit">Confirm</button>
           </form>
 
-          <form class="form form--tight" method="post" action="/admin/invoices/payments/<%= payment.id %>/reject">
+          <form class="form form--tight" method="post" action="/admin/invoices/payments/<%= payment.id %>/reject"
+                data-confirm="Reject this proof of payment? It will not count towards the invoice." data-confirm-label="Reject payment">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <div class="field">
               <label class="field__label visually-hidden" for="reason-<%= payment.id %>">

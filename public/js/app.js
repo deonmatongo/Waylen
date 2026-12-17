@@ -452,17 +452,90 @@
 
   /**
    * `data-confirm="…"` on a form asks before submitting (CSP is script-src
-   * 'self', so an inline onsubmit cannot be used). Registered before the
-   * submit guards; stopImmediatePropagation keeps a cancelled submit from
-   * leaving its button stuck on "Working…".
+   * 'self', so an inline onsubmit cannot be used). Optional
+   * `data-confirm-label="Cancel appointment"` names the confirming button.
+   *
+   * Uses a modal <dialog> (role=alertdialog, focus starts on the safe
+   * "Keep" button, Escape cancels, focus returns to the button that was
+   * pressed) and falls back to window.confirm where <dialog> is missing.
+   * Registered before the submit guards; stopImmediatePropagation keeps a
+   * cancelled submit from leaving its button stuck on "Working…".
    */
   function initConfirmForms() {
-    document.querySelectorAll('form[data-confirm]').forEach(function (form) {
-      form.addEventListener('submit', function (event) {
-        if (!window.confirm(form.getAttribute('data-confirm'))) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
+    var forms = document.querySelectorAll('form[data-confirm]');
+    if (!forms.length) return;
+
+    var supportsDialog = typeof window.HTMLDialogElement === 'function';
+    var dialog = null;
+    var pending = null;
+
+    function buildDialog() {
+      dialog = document.createElement('dialog');
+      dialog.className = 'confirm-dialog';
+      dialog.setAttribute('role', 'alertdialog');
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.setAttribute('aria-labelledby', 'confirm-dialog-title');
+      dialog.setAttribute('aria-describedby', 'confirm-dialog-message');
+      dialog.innerHTML =
+        '<h2 class="confirm-dialog__title" id="confirm-dialog-title">Are you sure?</h2>' +
+        '<p class="confirm-dialog__message" id="confirm-dialog-message"></p>' +
+        '<div class="confirm-dialog__actions">' +
+        '<button type="button" class="button button--secondary" data-confirm-cancel>Keep it</button>' +
+        '<button type="button" class="button button--danger" data-confirm-ok>Confirm</button>' +
+        '</div>';
+      document.body.appendChild(dialog);
+
+      dialog.querySelector('[data-confirm-cancel]').addEventListener('click', function () {
+        dialog.close('cancel');
+      });
+      dialog.querySelector('[data-confirm-ok]').addEventListener('click', function () {
+        dialog.close('confirm');
+      });
+      dialog.addEventListener('close', function () {
+        var current = pending;
+        pending = null;
+        if (!current) return;
+        if (dialog.returnValue === 'confirm') {
+          current.form.setAttribute('data-confirmed', '');
+          if (typeof current.form.requestSubmit === 'function') {
+            current.form.requestSubmit(current.submitter || undefined);
+          } else {
+            current.form.submit();
+          }
+        } else if (current.submitter) {
+          current.submitter.focus();
         }
+      });
+    }
+
+    forms.forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        if (form.hasAttribute('data-confirmed')) {
+          form.removeAttribute('data-confirmed');
+          return;
+        }
+
+        var message = form.getAttribute('data-confirm');
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (!supportsDialog) {
+          if (window.confirm(message)) {
+            form.setAttribute('data-confirmed', '');
+            if (typeof form.requestSubmit === 'function') form.requestSubmit(event.submitter || undefined);
+            else form.submit();
+          }
+          return;
+        }
+
+        if (!dialog) buildDialog();
+        pending = { form: form, submitter: event.submitter || form.querySelector('[type="submit"]') };
+        dialog.returnValue = '';
+        dialog.querySelector('.confirm-dialog__message').textContent = message;
+        dialog.querySelector('[data-confirm-ok]').textContent =
+          form.getAttribute('data-confirm-label') || 'Confirm';
+        dialog.showModal();
+        dialog.querySelector('[data-confirm-cancel]').focus();
       });
     });
   }

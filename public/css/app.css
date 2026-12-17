@@ -772,6 +772,53 @@ hr.rule {
   gap: var(--sp-2);
 }
 
+.button--danger {
+  background-color: var(--negative-600);
+  border-color: var(--negative-600);
+  color: var(--white);
+}
+
+.button--danger:hover {
+  background-color: var(--ink-800);
+  border-color: var(--ink-800);
+  color: var(--white);
+}
+
+/* ── Confirmation dialog (public/js/app.js initConfirmForms) ────────────── */
+
+.confirm-dialog {
+  width: min(28rem, calc(100vw - 2 * var(--sp-4)));
+  padding: var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--white);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+
+.confirm-dialog::backdrop {
+  background-color: var(--ink-900);
+  opacity: 0.55;
+}
+
+.confirm-dialog__title {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--text-lg);
+  color: var(--text-strong);
+}
+
+.confirm-dialog__message {
+  margin: 0 0 var(--sp-5);
+  font-size: var(--text-sm);
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+}
+
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
 .card-grid {

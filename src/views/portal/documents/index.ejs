@@ -73,7 +73,8 @@
                 <a class="link-button" href="/portal/documents/<%= document.id %>/download">Download</a>
 
                 <% if (document.status !== 'APPROVED') { %>
-                  <form method="post" action="/portal/documents/<%= document.id %>/delete" class="inline-form">
+                  <form method="post" action="/portal/documents/<%= document.id %>/delete" class="inline-form"
+                        data-confirm="Remove <%= document.originalFilename %>? You will need to upload it again if it is still required." data-confirm-label="Remove document">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <button class="link-button link-button--danger" type="submit">Remove</button>
                   </form>

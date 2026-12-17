@@ -56,7 +56,8 @@
             <% if (user.staffProfile && user.staffProfile.jobTitle) { %>
               <small class="table__hint"><%= user.staffProfile.jobTitle %></small>
             <% } %>
-            <form method="post" action="/admin/users/<%= user.id %>/reset-mfa" class="inline-form">
+            <form method="post" action="/admin/users/<%= user.id %>/reset-mfa" class="inline-form"
+                  data-confirm="Reset two-factor authentication for <%= user.fullName %>? They will have to set it up again at their next sign-in." data-confirm-label="Reset MFA">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button class="link-button link-button--danger" type="submit">Reset MFA</button>
             </form>
@@ -89,7 +90,8 @@
             <% } %>
 
             <% if (user.status === 'ACTIVE') { %>
-              <form method="post" action="/admin/users/<%= user.id %>/suspend" class="inline-form">
+              <form method="post" action="/admin/users/<%= user.id %>/suspend" class="inline-form"
+                    data-confirm="Suspend <%= user.fullName %>? They will be signed out and unable to sign in until reactivated." data-confirm-label="Suspend user">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <button class="link-button link-button--danger" type="submit">Suspend</button>
               </form>

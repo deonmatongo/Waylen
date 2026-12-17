@@ -64,7 +64,8 @@
               <a class="button button--ghost button--small"
                  href="/portal/appointments/<%= appointment.id %>/reschedule">Reschedule</a>
             <% } %>
-            <form method="post" action="/portal/appointments/<%= appointment.id %>/cancel" class="inline-form">
+            <form method="post" action="/portal/appointments/<%= appointment.id %>/cancel" class="inline-form"
+                  data-confirm="Cancel your <%= typeLabels[appointment.type] %> on <%= zoned.dateTime(appointment.startsAt) %>? You can book a new time afterwards." data-confirm-label="Cancel appointment">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button class="link-button link-button--danger" type="submit">Cancel</button>
             </form>
