@@ -21,16 +21,23 @@ export interface FormState {
  * (`currentPassword` -> current, password), so `shipping` is not a `pin`.
  */
 const SECRET_WORDS = new Set([
-  'password', 'passwords', 'passcode', 'passphrase', 'pass', 'pwd',
+  'password', 'passcode', 'passphrase', 'pass', 'passwd', 'pwd', 'pw',
   'secret', 'token', 'csrf', 'otp', 'totp', 'mfa', 'code', 'pin',
-  'cvc', 'cvv', 'card', 'iban', 'recovery', 'key',
+  'cvc', 'cvv', 'card', 'iban', 'recovery', 'key', 'ssn',
 ]);
 
 const MAX_FIELDS = 30;
 const MAX_ERROR_CHARS = 200;
 const MAX_VALUE_CHARS = 600;
-/** JSON budget for the whole state; values are dropped first if it is exceeded. */
+/**
+ * UTF-8 byte budget for the whole state (the cookie is UTF-8 JSON, then
+ * base64, so CJK/emoji cost 3-4 bytes per character, not 1). Values are
+ * dropped first if it is exceeded. session.ts also enforces a hard cap on
+ * the finished cookie.
+ */
 const MAX_STATE_BYTES = 1800;
+
+const utf8Bytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
 
 export function isSecretField(name: string): boolean {
   const words = name
@@ -38,7 +45,13 @@ export function isSecretField(name: string): boolean {
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
-  return words.some((word) => SECRET_WORDS.has(word) || word.startsWith('password'));
+  // Plurals too: backupCodes, accessTokens, secrets, apiKeys.
+  return words.some(
+    (word) =>
+      SECRET_WORDS.has(word) ||
+      (word.endsWith('s') && SECRET_WORDS.has(word.slice(0, -1))) ||
+      word.startsWith('password'),
+  );
 }
 
 /** `{ field: string[] }` (zod `fieldErrors`) or `{ field: string }` -> `{ field: message }`. */
@@ -73,8 +86,8 @@ export function buildFormState(details: unknown, body: unknown): FormState | nul
   const errors = toFieldErrors(details);
   if (Object.keys(errors).length === 0) return null;
   const state: FormState = { errors, values: safeFormValues(body) };
-  if (JSON.stringify(state).length > MAX_STATE_BYTES) state.values = {};
-  if (JSON.stringify(state).length > MAX_STATE_BYTES) return null;
+  if (utf8Bytes(state) > MAX_STATE_BYTES) state.values = {};
+  if (utf8Bytes(state) > MAX_STATE_BYTES) return null;
   return state;
 }
 

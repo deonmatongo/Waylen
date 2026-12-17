@@ -11,7 +11,11 @@ import ejs from 'ejs';
 import path from 'node:path';
 import type { Server } from 'node:http';
 import { listenOnLoopback } from '../support/loopback.js';
-import { sessionMiddleware } from '../../src/middleware/session.js';
+import {
+  MAX_SESSION_COOKIE_BYTES,
+  serializeSessionCookie,
+  sessionMiddleware,
+} from '../../src/middleware/session.js';
 import { flashMiddleware } from '../../src/middleware/flash.js';
 import { errorHandler } from '../../src/middleware/errorHandler.js';
 import { ValidationError } from '../../src/utils/errors.js';
@@ -84,6 +88,41 @@ describe('validation failure on an HTML form POST', () => {
     const next = await request(server).get('/form').set('Cookie', cookie);
     expect(next.body.errors).toEqual({ passwordConfirmation: ['Passwords do not match'] });
     expect(next.body.values).toEqual({});
+  });
+});
+
+describe('session cookie size with non-ASCII input', () => {
+  it('stays under the cap with CJK and emoji, and the error flash survives', async () => {
+    const body: Record<string, string> = { category: 'PAYMENT', subject: '😀', body: '漢字テスト😀'.repeat(120) };
+    for (let i = 0; i < 25; i++) body[`extra${i}`] = '中文内容🎉'.repeat(40);
+    const res = await postForm('/tickets', body);
+    expect(res.status).toBe(303);
+
+    const header = (res.headers['set-cookie'] as unknown as string[])[0]!;
+    expect(Buffer.byteLength(header, 'utf8')).toBeLessThanOrEqual(MAX_SESSION_COOKIE_BYTES);
+
+    const next = await request(server).get('/form').set('Cookie', cookieFrom(res));
+    expect(next.body.flash).toEqual([{ type: 'error', message: 'Please fill in every field.' }]);
+    expect(next.body.errors).toEqual({ subject: ['Add a subject'] });
+  });
+
+  it('sheds values, then field errors, then flash text, never login state', () => {
+    const huge = '漢'.repeat(3000);
+    const { header, shed } = serializeSessionCookie(
+      {
+        userId: 'u1',
+        flash: [{ type: 'error', message: huge }],
+        formState: { errors: { body: huge }, values: { body: huge } },
+      },
+      { path: '/' },
+    );
+    expect(Buffer.byteLength(header, 'utf8')).toBeLessThanOrEqual(MAX_SESSION_COOKIE_BYTES);
+    expect(shed).toEqual(['formState.values', 'formState', 'flash (replaced by a generic error)']);
+    const json = JSON.parse(
+      Buffer.from(header.split('=')[1]!.split(';')[0]!.split('.')[0]!, 'base64url').toString('utf8'),
+    ) as { userId: string; flash: { type: string }[] };
+    expect(json.userId).toBe('u1');
+    expect(json.flash).toEqual([expect.objectContaining({ type: 'error' })]);
   });
 });
 
