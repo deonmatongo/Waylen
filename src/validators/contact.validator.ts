@@ -25,7 +25,13 @@ export const consultationSchema = z.object({
   email,
   phone,
   type: z
-    .enum(['INITIAL_CONSULTATION', 'CAREER_GUIDANCE', 'APPLICATION_REVIEW', 'VISA_CONSULTATION'])
+    .enum([
+      'INITIAL_CONSULTATION',
+      'CAREER_GUIDANCE',
+      'APPLICATION_REVIEW',
+      'VISA_CONSULTATION',
+      'DOCUMENT_REVIEW',
+    ])
     .default('INITIAL_CONSULTATION'),
   format: z.enum(['ONLINE', 'IN_PERSON']).default('ONLINE'),
   // Datetime-local inputs post without a timezone, so coerce rather than

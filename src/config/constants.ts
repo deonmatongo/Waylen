@@ -210,6 +210,7 @@ export const APPOINTMENT_TYPE_LABELS = {
   CAREER_GUIDANCE: 'Career Guidance',
   APPLICATION_REVIEW: 'Application Review',
   VISA_CONSULTATION: 'Visa Consultation',
+  DOCUMENT_REVIEW: 'Document Review',
 } as const;
 
 /** Roles that may reach the back-office (PRD §5.4). */

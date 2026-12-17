@@ -9,6 +9,7 @@ export const appointmentSchema = z.object({
     'CAREER_GUIDANCE',
     'APPLICATION_REVIEW',
     'VISA_CONSULTATION',
+    'DOCUMENT_REVIEW',
   ]),
   startsAt: z.coerce.date({ errorMap: () => ({ message: 'Choose a date and time' }) }),
   format: z.enum(['ONLINE', 'IN_PERSON']).default('ONLINE'),
