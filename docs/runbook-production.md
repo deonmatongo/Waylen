@@ -20,6 +20,9 @@ values. `.env.example` documents every variable.
       it: a missing DSN only logs an error, and the deploy then runs with no
       error reporting.
 - [ ] `DATABASE_URL` ends with `?pgbouncer=true&connection_limit=1`.
+- [ ] The function region in `vercel.json` (`regions`, currently `fra1`,
+      Frankfurt) matches the Supabase project's region (`eu-central-1`).
+      If they differ, every query crosses regions and pages slow down.
 - [ ] `MAX_UPLOAD_SIZE_MB` is unset or ≤ 4.
 - [ ] `FEATURE_PAYMENTS` is `true` (the default) or unset in Vercel, so
       Invoices & Payments shows in the portal. With no gateway key the app

@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "regions": [
+    "fra1"
+  ],
   "installCommand": "npm install --include=dev && npx prisma generate",
   "buildCommand": "npm run build:ts && npm run build:views && npm run build:css && if [ \"$VERCEL_ENV\" = \"production\" ]; then npx prisma migrate deploy; else echo \"Skipping prisma migrate deploy (VERCEL_ENV=$VERCEL_ENV)\"; fi",
   "functions": {
