@@ -111,7 +111,11 @@ const schema = z.object({
   // triggered by anyone who finds the URL.
   CRON_SECRET: z.string().min(32).optional(),
 
-  FEATURE_PAYMENTS: bool.default('false'),
+  // On by default: Invoices & Payments is a main portal section (client nav
+  // spec). With no gateway key it runs invoice-only: students see invoices,
+  // upload proof of a bank transfer and download receipts, and "Pay now"
+  // explains that online card payment is not switched on yet.
+  FEATURE_PAYMENTS: bool.default('true'),
   FEATURE_INSURANCE: bool.default('true'),
   FEATURE_PARTNER_DIRECTORY: bool.default('true'),
   FEATURE_COMMUNITY: bool.default('false'),
@@ -163,13 +167,9 @@ type PaymentConfig = Pick<
  */
 export function paymentConfigIssues(data: PaymentConfig): Array<[keyof PaymentConfig, string]> {
   if (!data.FEATURE_PAYMENTS) return [];
+  // No gateway key at all is a valid setup (invoice-only, manual transfers
+  // with proof of payment), so it is a boot warning, not an issue here.
   const issues: Array<[keyof PaymentConfig, string]> = [];
-  if (!data.STRIPE_SECRET_KEY && !data.PAYSTACK_SECRET_KEY && !data.FLUTTERWAVE_SECRET_KEY) {
-    issues.push([
-      'FEATURE_PAYMENTS',
-      'FEATURE_PAYMENTS=true requires at least one gateway key (STRIPE_SECRET_KEY, PAYSTACK_SECRET_KEY or FLUTTERWAVE_SECRET_KEY) in production',
-    ]);
-  }
   if (data.STRIPE_SECRET_KEY && !data.STRIPE_WEBHOOK_SECRET) {
     issues.push([
       'STRIPE_WEBHOOK_SECRET',
@@ -325,6 +325,22 @@ if (raw.NODE_ENV === 'production' && !raw.SENTRY_DSN) {
   console.error(
     'SENTRY_DSN is not set: unexpected errors in this production deployment will NOT be reported. ' +
       'Set it for Production and Preview (see docs/runbook-production.md).',
+  );
+}
+
+if (
+  raw.NODE_ENV === 'production' &&
+  raw.FEATURE_PAYMENTS &&
+  !raw.STRIPE_SECRET_KEY &&
+  !raw.PAYSTACK_SECRET_KEY &&
+  !raw.FLUTTERWAVE_SECRET_KEY
+) {
+  // The logger is built from this module, so it isn't available yet.
+  // eslint-disable-next-line no-console
+  console.warn(
+    'Payments are running invoice-only: no gateway key (STRIPE_SECRET_KEY, PAYSTACK_SECRET_KEY or ' +
+      'FLUTTERWAVE_SECRET_KEY) is set, so students can view invoices and upload proof of payment but ' +
+      'cannot pay by card online.',
   );
 }
 

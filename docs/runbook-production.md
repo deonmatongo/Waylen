@@ -21,10 +21,13 @@ values. `.env.example` documents every variable.
       error reporting.
 - [ ] `DATABASE_URL` ends with `?pgbouncer=true&connection_limit=1`.
 - [ ] `MAX_UPLOAD_SIZE_MB` is unset or ≤ 4.
-- [ ] With `FEATURE_PAYMENTS=true`, in **Production AND Preview**: the
-      gateway keys in use are set, plus the matching webhook secret. Boot
+- [ ] `FEATURE_PAYMENTS` is `true` (the default) or unset in Vercel, so
+      Invoices & Payments shows in the portal. With no gateway key the app
+      runs invoice-only (proof-of-payment uploads) and logs a warning at boot.
+- [ ] With `FEATURE_PAYMENTS=true`, in **Production AND Preview**: for each
+      gateway key in use, the matching webhook secret is set. Boot
       refuses to start without it (`paymentConfigIssues` in
-      `src/config/env.ts:164`):
+      `src/config/env.ts:168`):
       - `STRIPE_WEBHOOK_SECRET` whenever `STRIPE_SECRET_KEY` is set.
       - `FLUTTERWAVE_WEBHOOK_HASH` whenever `FLUTTERWAVE_SECRET_KEY` is set.
         It must **differ** from the API key. Do the cutover in the order in
@@ -79,7 +82,7 @@ fails) unless these are set in the Vercel project's Production environment:
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Shared rate-limit store. Both or neither. |
 | `STORAGE_DRIVER=s3` + `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `local` is rejected on Vercel (ephemeral disk). `S3_ENDPOINT` only for R2/Supabase Storage. |
 | `MAIL_DRIVER=smtp` + `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER` (+ `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`) | `console` is rejected in production. |
-| Gateway keys | At least one of `STRIPE_SECRET_KEY` / `PAYSTACK_SECRET_KEY` / `FLUTTERWAVE_SECRET_KEY` when `FEATURE_PAYMENTS=true`. |
+| Gateway keys | Optional. One of `STRIPE_SECRET_KEY` / `PAYSTACK_SECRET_KEY` / `FLUTTERWAVE_SECRET_KEY` enables online card payment; without any, invoices run invoice-only (manual transfer + proof of payment). |
 | `STRIPE_WEBHOOK_SECRET` | **Production AND Preview**, when `FEATURE_PAYMENTS=true` and `STRIPE_SECRET_KEY` is set. The endpoint's `whsec_…` signing secret. |
 | `FLUTTERWAVE_WEBHOOK_HASH` | **Production AND Preview**, when `FEATURE_PAYMENTS=true` and `FLUTTERWAVE_SECRET_KEY` is set. A random value you choose and also enter as the dashboard "Secret hash". It must differ from `FLUTTERWAVE_SECRET_KEY`. |
 

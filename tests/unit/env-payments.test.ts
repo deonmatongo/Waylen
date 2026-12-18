@@ -8,8 +8,8 @@ describe('production payment config', () => {
     expect(paymentConfigIssues({ FEATURE_PAYMENTS: false, STRIPE_SECRET_KEY: 'sk_live_x' })).toEqual([]);
   });
 
-  it('requires at least one gateway', () => {
-    expect(keys(paymentConfigIssues({ FEATURE_PAYMENTS: true }))).toEqual(['FEATURE_PAYMENTS']);
+  it('allows invoice-only mode with no gateway key', () => {
+    expect(paymentConfigIssues({ FEATURE_PAYMENTS: true })).toEqual([]);
   });
 
   it('requires STRIPE_WEBHOOK_SECRET with STRIPE_SECRET_KEY', () => {

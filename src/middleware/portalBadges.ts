@@ -4,15 +4,16 @@
  * through each controller individually.
  */
 import type { Request, Response, NextFunction } from 'express';
-import { findStudentByUserId } from '../models/student.model.js';
-import { countUnreadForStudent } from '../models/message.model.js';
+import { countUnreadForStudentUser } from '../models/message.model.js';
 import { prisma } from '../config/database.js';
 
 export async function attachPortalBadges(req: Request, res: Response, next: NextFunction): Promise<void> {
   const userId = req.currentUser!.id;
-  const student = await findStudentByUserId(userId);
+  // Two counts in parallel, keyed by user id: this runs on every portal
+  // page, so it must not load the full student profile (6 queries) that the
+  // page's own controller loads again anyway.
   const [unreadMessages, unreadNotifications] = await Promise.all([
-    student ? countUnreadForStudent(student.id, userId) : 0,
+    countUnreadForStudentUser(userId),
     prisma.notification.count({ where: { userId, channel: 'IN_APP', readAt: null } }),
   ]);
   res.locals.unreadMessageCount = unreadMessages;
