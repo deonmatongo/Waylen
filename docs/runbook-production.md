@@ -39,8 +39,8 @@ values. `.env.example` documents every variable.
 - [ ] The boot log is free of the warnings listed under section 1.
 
 **Platform** (section 2)
-- [ ] The Vercel project is on the **Pro** plan (the 6-hourly
-      notification-retry cron is rejected on Hobby).
+- [ ] Every cron in `vercel.json` runs at most once a day while the project
+      is on the **Hobby** plan; Hobby rejects the whole deployment otherwise.
 - [ ] `CRON_SECRET` is set, so Vercel's cron calls authenticate.
 
 **Data** (sections 3–5)
@@ -142,9 +142,10 @@ DATABASE_URL='<preview database url>' DIRECT_URL='<preview database url>' \
 
 ## 2. Vercel platform constraints
 
-- **Plan.** `vercel.json` schedules `/cron/notification-retry` every 6 hours.
-  The Hobby plan only allows crons that run at most once a day and rejects
-  the deployment otherwise, so **Vercel Pro is required**.
+- **Plan.** The project is on **Hobby**, which only allows crons that run at
+  most once a day and rejects the deployment otherwise. All five crons are
+  daily, including `/cron/notification-retry` (12:00 UTC). On Pro, retry can
+  move back to every 6 hours (`0 */6 * * *`) for faster email recovery.
 - **Function limit.** One function (`api/index.js`), `maxDuration: 30`s.
   - **Reminder sweeps** (appointment and webinar reminders, overdue
     invoices) use `runSweep` (`src/jobs/batch.ts`). They fetch 100 rows at a
@@ -164,7 +165,7 @@ DATABASE_URL='<preview database url>' DIRECT_URL='<preview database url>' \
     that regularly reports `timedOut: true` means the backlog is growing:
     run the cron more often. A send that finishes after its timeout can
     produce a duplicate reminder, never a lost one.
-  - **Notification retry** (`/cron/notification-retry`, every 6 hours) does
+  - **Notification retry** (`/cron/notification-retry`, daily at 12:00 UTC) does
     not refetch. `notificationService.retryFailed`
     (`src/services/notification.service.ts:114`) makes one query. It
     retries at most 50 failed emails per run that are due, using the same

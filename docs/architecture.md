@@ -265,8 +265,8 @@ before submit and blocks the form inline when the total exceeds
 ### Scheduled jobs: crons, batching and time budgets
 
 On Vercel, `vercel.json` `crons` call `/cron/*` (appointment and webinar
-reminders, overdue invoices, retention, and notification retry every 6
-hours, which needs the Pro plan). The in-process `setInterval` scheduler in
+reminders, overdue invoices, retention, and notification retry, all daily
+to fit the Hobby plan). The in-process `setInterval` scheduler in
 `src/jobs/index.ts` runs only for a long-lived `npm start` server, and
 `main()` never runs on serverless. It is **not** guarded against several
 instances, so add an advisory lock before scaling a long-lived deployment

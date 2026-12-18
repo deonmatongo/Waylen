@@ -265,8 +265,9 @@ In short:
 - `prisma migrate deploy` runs inside the build, **only when
   `VERCEL_ENV=production`**. Back up before merging a migration, and keep
   migrations backward compatible (runbook §4).
-- `vercel.json` schedules five crons, including notification retry every 6
-  hours, so the project needs **Vercel Pro**. Crons authenticate with
+- `vercel.json` schedules five crons, each at most once a day so they fit
+  the Vercel **Hobby** plan (Hobby rejects any deployment with a more
+  frequent cron). Crons authenticate with
   `Authorization: Bearer $CRON_SECRET`.
 - One function, `maxDuration` 30s. Cron sweeps are batched and time-boxed
   to fit. Request bodies are capped at 4.5 MB by the platform, so uploads
