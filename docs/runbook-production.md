@@ -23,8 +23,8 @@ values. `.env.example` documents every variable.
 - [ ] `MAX_UPLOAD_SIZE_MB` is unset or ≤ 4.
 - [ ] With `FEATURE_PAYMENTS=true`, in **Production AND Preview**: the
       gateway keys in use are set, plus the matching webhook secret. Boot
-      refuses to start without it (`paymentConfigIssues`,
-      `paymentConfigIssues` in `src/config/env.ts`):
+      refuses to start without it (`paymentConfigIssues` in
+      `src/config/env.ts:164`):
       - `STRIPE_WEBHOOK_SECRET` whenever `STRIPE_SECRET_KEY` is set.
       - `FLUTTERWAVE_WEBHOOK_HASH` whenever `FLUTTERWAVE_SECRET_KEY` is set.
         It must **differ** from the API key. Do the cutover in the order in
@@ -571,7 +571,7 @@ deploy fails to boot.
 
 Every payment alert below goes to **all ACTIVE `ADMIN_STAFF` and
 `SUPER_ADMIN` users**, both in-app and by email
-(`notifyStaff`, `src/services/billing.service.ts:133-153`). The alert links to
+(`notifyStaff`, `src/services/billing.service.ts:140-160`). The alert links to
 `/admin/invoices/<id>`. Each one also writes an audit entry (entity
 `Payment` or `Invoice`, with a `flagged` or `dispute` change). SUPER_ADMINs
 can filter for these at `/admin/audit?entity=Payment`.
