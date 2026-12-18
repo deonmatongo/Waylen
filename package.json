@@ -87,7 +87,7 @@
     "aws-sdk-client-mock": "4.1.0",
     "copyfiles": "^2.4.1",
     "esbuild": "^0.28.2",
-    "eslint": "^8.57.1",
+    "eslint": "^10.17.0",
     "husky": "^9.1.7",
     "lightningcss": "^1.28.2",
     "pino-pretty": "^13.1.3",
