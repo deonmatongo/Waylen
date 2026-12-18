@@ -241,6 +241,7 @@ html.has-cookie-banner body {
    only while there is more table to scroll to, so the overflow is visible
    rather than silently clipped on small screens. */
 .table-scroll {
+  position: relative; /* contain absolutely-positioned children (e.g. .visually-hidden in th) so they cannot widen the page */
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   max-width: 100%;

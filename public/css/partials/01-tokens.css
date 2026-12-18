@@ -120,7 +120,7 @@
   --neutral-100: #f4f4f5;
   --neutral-200: #e4e4e7;
   --neutral-300: #d4d4d8;
-  --neutral-550: #6b6b6f;
+  --neutral-550: #636368; /* >= 4.7:1 on every light app surface (was #6b6b6f: 4.47:1 on --grey-050) */
   --neutral-700: #52525b; /* 7:1 on --neutral-100 — small badge text */
   --neutral-900: #171717;
 
